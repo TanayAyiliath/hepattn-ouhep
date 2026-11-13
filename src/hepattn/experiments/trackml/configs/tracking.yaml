@@ -10,9 +10,9 @@ data:
   #hit_eval_test: /share/rcifdata/svanstroud/hepattn/src/hepattn/experiments/trackml/logs/HC-v3_20250612-T220925/ckpts/epoch=015-val_loss=0.19298_test_eval.h5
 
   # isambard
-  train_dir: /projects/u5du/pduckett/data_new/train/
-  val_dir: /projects/u5du/pduckett/data_new/val/
-  test_dir: /projects/u5du/pduckett/data_new/test/
+  train_dir: /ourdisk/hpc/ouhep/tanay/dont_archive/data_all/train/
+  val_dir: /ourdisk/hpc/ouhep/tanay/dont_archive/data_all/val/
+  test_dir: /ourdisk/hpc/ouhep/tanay/dont_archive/data_all/val/
   hit_eval_train: /projects/u5du/pduckett/filter_evals/eta2p5pt600/epoch=100-val_loss=0.15778_train_eval.h5
   hit_eval_val: /projects/u5du/pduckett/filter_evals/eta2p5pt600/epoch=100-val_loss=0.15778_val_eval.h5
   hit_eval_test: /projects/u5du/pduckett/filter_evals/eta2p5pt600/epoch=100-val_loss=0.15778_test_eval.h5
