@@ -14,7 +14,6 @@
 
 module load CUDA/12.9.1
 export CUDA_HOME=/usr/local/cuda
-export COMET_API_KEY="lhv29u0K2bifW1VJVGRaNUVa6"
 export PYTHONUNBUFFERED=1
 
 REPO=/home/tanay/hepattn
