@@ -45,6 +45,7 @@ dependencies = [
 clic = ["pathos", "vector", "fastjet", "energyflow"] # has problems on isambard
 tide = ["numba>=0.61.2"] # has problems on isambard
 fa2 = ["flash-attn @ https://github.com/mjun0812/flash-attention-prebuild-wheels/releases/download/v0.4.17/flash_attn-2.8.3%2Bcu128torch2.9-cp312-cp312-linux_x86_64.whl"]
+mamba = ["mamba-ssm @ https://github.com/state-spaces/mamba/releases/download/v2.3.2.post1/mamba_ssm-2.3.2.post1%2Bcu12torch2.9cxx11abiTRUE-cp312-cp312-linux_x86_64.whl"]
 
 [build-system]
 requires = ["scikit-build-core>=0.3.3", "pybind11"]
@@ -56,7 +57,7 @@ wheel.packages = ["src/hepattn", "src/lap1015/src/lap1015"]
 
 [tool.pixi.workspace]
 channels = ["conda-forge", "nvidia", "nodefaults"]
-platforms = ["linux-64", "linux-aarch64"]
+platforms = ["linux-64"]
 
 [tool.pixi.pypi-dependencies]
 hepattn = { path = ".", editable = true }
@@ -75,6 +76,7 @@ torch = { version = "==2.9.1", index = "https://download.pytorch.org/whl/cpu" }
 
 [tool.pixi.environments]
 default = { features = ["gpu", "fa2"] }
+mamba = { features = ["gpu", "fa2", "mamba"] }
 isambard = { features = ["gpu"] }
 cpu = { features = ["cpu"] }
 clic = { features = ["clic"] }
