@@ -65,7 +65,7 @@ def main():
         "event_max_num_particles": d["event_max_num_particles"],
     }
     res = {}
-    for dtype in ["float32", "float16"]:
+    for dtype in ["float32", "float16", "bfloat16"]:
         tr = TrackMLDataset(d["train_dir"], num_events=args.n_train, input_dtype=dtype, **common)
         va = TrackMLDataset(d["val_dir"], num_events=args.n_val, input_dtype=dtype, **common)
         t0 = time.time()
@@ -113,6 +113,7 @@ def main():
     print("  BDT >~ 1.1        -> labels/features broken in prep: fix data before touching the model")
     print("  BDT << 1.13       -> per-hit info alone beats Run 0: GPU training/numerics is the problem")
     print("  fp16 >> fp32 loss -> the .half() input cast destroys information")
+    print("  bf16 >> fp32 loss -> bf16 inputs (8-bit mantissa) destroy information")
 
 
 if __name__ == "__main__":
