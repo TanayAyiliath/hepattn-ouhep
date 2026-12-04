@@ -17,7 +17,7 @@ data:
   hit_eval_val: /projects/u5du/pduckett/filter_evals/eta2p5pt600/epoch=100-val_loss=0.15778_val_eval.h5
   hit_eval_test: /projects/u5du/pduckett/filter_evals/eta2p5pt600/epoch=100-val_loss=0.15778_test_eval.h5
 
-  num_workers: 10
+  num_workers: 0
   num_train: -1
   num_test: -1
   num_val: -1
@@ -281,7 +281,6 @@ model:
         class_path: hepattn.models.matcher.Matcher
         init_args:
           default_solver: scipy
-          adaptive_solver: true
-          n_jobs: *num_dec_layers
-          parallel_solver: true
-          parallel_backend: process
+          adaptive_solver: false
+          n_jobs: 1
+          parallel_solver: false
