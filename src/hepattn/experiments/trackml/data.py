@@ -31,8 +31,12 @@ class TrackMLDataset(Dataset):
         hit_eval_path: str | None = None,
         hit_filter_threshold: float = 0.1,
         dummy_data: bool = False,
+        input_dtype: str = "float16",
     ):
         super().__init__()
+
+        # Upstream hard-casts inputs to fp16; keep that as default, allow float32/bfloat16 for diagnostics
+        self.input_dtype = getattr(torch, input_dtype)
 
         # Store dummy_data flag
         self.dummy_data = dummy_data
@@ -130,7 +134,7 @@ class TrackMLDataset(Dataset):
             targets[f"{feature}_valid"] = inputs[f"{feature}_valid"]
 
             for field in fields:
-                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].values).unsqueeze(0).half()
+                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].to_numpy(copy=True)).unsqueeze(0).to(self.input_dtype)
 
         # Create the targets for whether a particle slot is used or not
         if num_particles > self.event_max_num_particles:
