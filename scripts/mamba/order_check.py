@@ -63,11 +63,10 @@ with h5py.File(a.h5, "r") as f:
         tgt_pid = g["targets/hit_particle_id"][0]
         same = tgt_pid.shape == truth_pid.shape and np.array_equal(tgt_pid, truth_pid)
         ok &= same
-        hv = [k for k in g["preds/final"].keys() if "hit" in k]
-        mask = g[f"preds/final/{hv[0]}"]
-        mask = mask[list(mask.keys())[0]][0] if isinstance(mask, h5py.Group) else mask[0]
-        tv = g["preds/final/track_valid"]
-        tv = tv[list(tv.keys())[0]][0] if isinstance(tv, h5py.Group) else tv[0]
+        # explicit dataset names: the groups also hold *_prob and track_class, and keys() is alphabetical
+        # (taking the first key read track_class instead of track_valid; fixed after 36662498)
+        mask = g["preds/final/track_hit_valid/track_hit_valid"][0]
+        tv = g["preds/final/track_valid/track_valid"][0]
         mask = np.asarray(mask, bool)
         sel = np.asarray(tv, bool) & (mask.sum(-1) >= 3)
         ok &= mask.shape[-1] == truth_pid.shape[0]
