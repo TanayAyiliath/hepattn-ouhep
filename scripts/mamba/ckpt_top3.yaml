@@ -1,0 +1,28 @@
+# F1/F2 filter fits: same callback list as configs/filtering.yaml @915dd01, except Checkpoint keeps top-3 by val/loss + last.ckpt.
+# A later --config replaces the whole trainer.callbacks list, so every original callback is repeated here (NaN guard included).
+trainer:
+  callbacks:
+    - class_path: hepattn.callbacks.Compile
+    - class_path: hepattn.callbacks.InferenceTimer
+    - class_path: hepattn.callbacks.SaveConfig
+    - class_path: hepattn.callbacks.Checkpoint
+      init_args:
+        monitor: val/loss
+        save_top_k: 3
+        save_last: true
+    - class_path: hepattn.callbacks.PredictionWriter
+      init_args:
+        write_inputs: true
+        write_outputs: false
+        write_preds: true
+        write_targets: true
+        write_losses: false
+    - class_path: lightning.pytorch.callbacks.EarlyStopping
+      init_args:
+        monitor: val/loss
+        check_finite: true
+        patience: 1000
+    - class_path: lightning.pytorch.callbacks.LearningRateMonitor
+    - class_path: lightning.pytorch.callbacks.TQDMProgressBar
+      init_args:
+        refresh_rate: 100
