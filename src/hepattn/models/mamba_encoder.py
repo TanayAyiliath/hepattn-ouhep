@@ -10,6 +10,8 @@ from hepattn.models.encoder import Residual
 class BiMamba2(nn.Module):
     """Bidirectional Mamba-2 mixer with circular (wrap-around) padding for periodic phi."""
 
+    LEN_MULTIPLE = 16
+
     def __init__(
         self,
         dim: int,
@@ -30,15 +32,22 @@ class BiMamba2(nn.Module):
 
     def forward(self, x: Tensor, **kwargs) -> Tensor:
         seq_len = x.shape[1]
+        if seq_len == 0:
+            return x
         w = min(self.wrap, seq_len)
-        if w > 0:
-            x = torch.cat([x[:, -w:], x, x[:, :w]], dim=1)
+        # Circular padding: w hits before, w + extra after, so the scanned length is a multiple of LEN_MULTIPLE.
+        # Triton specializes integer kernel args (seqlen) on divisibility by 16, but mamba_ssm's autotune cache is
+        # keyed only on (chunk_size, hdim, dstate). With mixed lengths, a config tuned for one specialization is
+        # reused for the other and can exceed shared memory (seen on RTX PRO 6000 Blackwell: 108032 > 101376 B).
+        # A fixed divisibility gives one specialization, which the autotuner tunes (and prunes) itself.
+        # The extra hits are real wrap-around context (never zeros) and are sliced off with the rest of the padding.
+        extra = -(seq_len + 2 * w) % self.LEN_MULTIPLE
+        idx = torch.arange(-w, seq_len + w + extra, device=x.device) % seq_len
+        x = x[:, idx]
         out = self.fwd(x)
         if self.bwd is not None:
             out = out + self.bwd(x.flip(1)).flip(1)
-        if w > 0:
-            out = out[:, w : w + seq_len]
-        return out
+        return out[:, w : w + seq_len]
 
 
 class MambaEncoderLayer(nn.Module):

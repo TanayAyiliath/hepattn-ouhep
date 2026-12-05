@@ -79,3 +79,18 @@ def test_fp16_phi_tie_sensitivity():
             diff = (y_perm - y[:, perm]).abs().max().item()
             print(f"key {key.dtype}: ties={n_ties}, max|diff|={diff:.3e}")
     assert True
+
+
+def test_mixed_lengths_one_process():
+    """Regression: lengths whose padded size has different divisibility by 16 in one process (as in training, where
+    every event has a different hit count). Before the LEN_MULTIPLE padding, a Triton config autotuned for one
+    integer specialization was reused for the other and failed with OutOfResources (shared memory) at 60000 hits."""
+    enc = make().train()
+    for n in (5000, 60000, 13331, 56789):
+        x, phi = inputs(n, seed=n)
+        x.requires_grad_(True)
+        with torch.autocast("cuda", dtype=torch.bfloat16):
+            y = enc(x, x_sort_value=phi)
+        y.float().pow(2).mean().backward()
+        assert torch.isfinite(y).all()
+        assert torch.isfinite(x.grad).all()
