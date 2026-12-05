@@ -77,9 +77,16 @@ class MambaEncoder(nn.Module):
         layer_scale: float | None = None,
         drop_path: float = 0.0,
         dense_kwargs: dict | None = None,
-        **mamba_kwargs,
+        d_state: int = 64,
+        d_conv: int = 4,
+        expand: int = 2,
+        headdim: int = 64,
+        bidirectional: bool = True,
+        wrap: int = 256,
     ) -> None:
-        """Same call signature as hepattn.models.Encoder. mamba_kwargs: d_state, d_conv, expand, headdim, bidirectional, wrap.
+        """Same call signature as hepattn.models.Encoder, plus the BiMamba2 arguments.
+
+        The Mamba arguments are explicit (not **kwargs) so that LightningCLI / jsonargparse accepts them in yaml configs.
 
         Notes:
             - Sorting uses a stable argsort on an fp32 copy of the sort key, so the hit order (and therefore the
@@ -89,6 +96,7 @@ class MambaEncoder(nn.Module):
               (Mamba2's dt has a bias). Training here uses batch size 1, where MaskFormer drops the mask.
         """
         super().__init__()
+        mamba_kwargs = {"d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "bidirectional": bidirectional, "wrap": wrap}
         self.num_layers = num_layers
         self.dim = dim
         self.attn_type = "mamba"  # MaskFormer reads encoder.attn_type
