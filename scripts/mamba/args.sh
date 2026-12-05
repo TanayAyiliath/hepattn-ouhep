@@ -13,3 +13,9 @@ F3_REF=(--config $EXP/configs/filtering.yaml --config $WT/scripts/mamba/ckpt_top
 # bf16-mixed (yaml), fp32 inputs). hit_eval paths are passed per run (F3 h5, or F2 ep40 "plumbing only").
 TRK=(--config $EXP/configs/tracking-mamba.yaml --trainer.devices=1 --trainer.max_epochs=30 --data.input_dtype=float32)
 TRK_REF=(--config $EXP/configs/tracking.yaml --trainer.devices=1 --trainer.max_epochs=30 --data.input_dtype=float32)
+# M4-pre = Run 2 recipe (user-approved 2026-12-05): trackR2.sbatch run2_fit <repo tracking.yaml> --trainer.max_epochs=10, 2 GPUs,
+# F2 epoch-40 filter eval h5. No --data.input_dtype: the dataset default float16 is used, exactly as Run 2 (user chose fp16).
+F2H=/ourdisk/hpc/ouhep/tanay/dont_archive/F2/epoch=040-val_loss=0.16836
+R2_HE=(--data.hit_eval_train=${F2H}_train_eval.h5 --data.hit_eval_val=${F2H}_val_eval.h5 --data.hit_eval_test=${F2H}_val_eval.h5)
+M4PRE=(--config $EXP/configs/tracking-mamba.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
+R2_REF=(--config $EXP/configs/tracking.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
