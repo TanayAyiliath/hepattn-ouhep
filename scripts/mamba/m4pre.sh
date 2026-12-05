@@ -40,7 +40,8 @@ cfg)  # CPU: config diff + h5 coverage only
   OUT=$D/cfg_$SLURM_JOB_ID; mkdir -p "$OUT"; cfg_checks "$OUT"
   ;;
 pf)
-  echo "== unit tests (gate)"; pytest -q tests/models/test_mamba_encoder.py || { echo "UNIT TESTS FAIL"; exit 1; }
+  # gate on the variant in use (tracking-mamba.yaml: bidir_mode full, use_mem_eff_path false); all variants are tested in m_bench2
+  echo "== unit tests (gate: ${GATE_K:=not memeff1 and not split})"; pytest -q tests/models/test_mamba_encoder.py -k "$GATE_K" || { echo "UNIT TESTS FAIL"; exit 1; }
   OUT=$D/preflight_$SLURM_JOB_ID; mkdir -p "$OUT"; gpu_mem_log "$OUT/gpumem.csv"
   cfg_checks "$OUT"
   echo "== (2) 2-GPU fit: 1 epoch, limit_train_batches 20, limit_val_batches 5 (recipe LR schedule)"
