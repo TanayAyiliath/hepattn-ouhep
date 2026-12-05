@@ -29,8 +29,11 @@ smoke)
   grep -E '^  (precision|devices|max_epochs|input_dtype|num_workers|particle_min_pt|particle_max_abs_eta|hit_eval_(train|val|test)|hit_filter_threshold):' "$OUT/m3.yaml"
   echo "== (1) fit: 1 epoch, limit_train_batches 50, limit_val_batches 10"
   export HEPDIAG_OUT=$OUT/diag
+  # OneCycleLR: total 50 steps x pct_start 0.02 - 1 = 0 warm-up steps -> ZeroDivisionError (36661141). Plumbing only:
+  # pct_start 0.1 here, other lrs values as tracking.yaml. overfit8 (2400 steps) uses the recipe schedule unchanged.
+  SHORT_LRS='--model.lrs_config={initial: 1e-7, max: 5e-5, end: 1e-5, pct_start: 0.1, skip_scheduler: false, weight_decay: 1e-5}'
   "${RUN[@]}" fit "${TRK[@]}" "${HE[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" \
-      --trainer.max_epochs=1 --trainer.limit_train_batches=50 --trainer.limit_val_batches=10 || fail "fit exit $?"
+      --trainer.max_epochs=1 --trainer.limit_train_batches=50 --trainer.limit_val_batches=10 "$SHORT_LRS" || fail "fit exit $?"
   python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" --min-steps 50 || fail "finite check"
   CK=$(best_ckpt "$OUT") || { fail "no ckpt"; CK=; }
   echo "peak_gpu_mem_MiB(fit)=$(gpu_mem_peak "$OUT/gpumem.csv")"
