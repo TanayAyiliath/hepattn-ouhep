@@ -62,6 +62,8 @@ def _close_pools() -> None:
 
 
 def solve_scipy(cost):
+    # Empty predicted/true masks give 0/0 in mask_dice -> NaN; scipy rejects non-finite costs.
+    cost = np.nan_to_num(cost, nan=1e6, posinf=1e6, neginf=-1e6)
     _, col_idx = scipy.optimize.linear_sum_assignment(cost)
     return col_idx
 

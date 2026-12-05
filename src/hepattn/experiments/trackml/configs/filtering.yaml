@@ -91,6 +91,11 @@ trainer:
         write_preds: true
         write_targets: true
         write_losses: false
+    - class_path: lightning.pytorch.callbacks.EarlyStopping
+      init_args:
+        monitor: val/loss
+        check_finite: true   # stop as soon as val/loss is nan/inf
+        patience: 1000       # never stops on plateau -> baseline behaviour otherwise unchanged
     - class_path: lightning.pytorch.callbacks.LearningRateMonitor
     - class_path: lightning.pytorch.callbacks.TQDMProgressBar
       init_args:
