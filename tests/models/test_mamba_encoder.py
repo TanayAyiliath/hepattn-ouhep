@@ -6,15 +6,20 @@ import torch
 mamba_ssm = pytest.importorskip("mamba_ssm")
 pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")]
 
-from hepattn.models.mamba_encoder import MambaEncoder  # noqa: E402
+from hepattn.models.mamba_encoder import MambaEncoder, causal_conv1d_available  # noqa: E402
 
 DIM = 256
 DEV = "cuda"
 
 
-# (bidir_mode, use_mem_eff_path)
-VARIANTS = [("full", False), ("full", True), ("split", False), ("split", True)]
-VARIANT_IDS = [f"{m}-memeff{int(e)}" for m, e in VARIANTS]
+# (bidir_mode, use_mem_eff_path). The fused path needs causal_conv1d; without it those variants are skipped.
+NEEDS_CC1D = pytest.mark.skipif(not causal_conv1d_available(), reason="use_mem_eff_path=True needs causal_conv1d (not installed)")
+VARIANTS = [
+    pytest.param(("full", False), id="full-memeff0"),
+    pytest.param(("full", True), id="full-memeff1", marks=NEEDS_CC1D),
+    pytest.param(("split", False), id="split-memeff0"),
+    pytest.param(("split", True), id="split-memeff1", marks=NEEDS_CC1D),
+]
 
 
 def make(num_layers=2, wrap=256, bidir_mode="full", use_mem_eff_path=False):
@@ -38,7 +43,7 @@ def test_unsort_sort_identity():
     assert torch.equal(enc(x, x_sort_value=phi), x)
 
 
-@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+@pytest.mark.parametrize("variant", VARIANTS)
 @pytest.mark.parametrize("n", [100, 5000, 60000])
 def test_shape_finite_backward(n, variant):
     enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1]).train()
@@ -53,7 +58,7 @@ def test_shape_finite_backward(n, variant):
     assert all(torch.isfinite(p.grad).all() for p in enc.parameters() if p.grad is not None)
 
 
-@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_permutation_equivariance(variant):
     """Shuffling hits (unique phi) must shuffle the output the same way: output depends only on phi order."""
     enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1])
@@ -65,7 +70,7 @@ def test_permutation_equivariance(variant):
     torch.testing.assert_close(y_perm, y[:, perm], atol=1e-4, rtol=1e-4)
 
 
-@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_all_true_mask_matches_no_mask(variant):
     enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1])
     x, phi = inputs()
@@ -90,7 +95,7 @@ def test_fp16_phi_tie_sensitivity():
     assert True
 
 
-@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_mixed_lengths_one_process(variant):
     """Regression: lengths whose padded size has different divisibility by 16 in one process (as in training, where
     every event has a different hit count). Before the LEN_MULTIPLE padding, a Triton config autotuned for one
@@ -106,7 +111,7 @@ def test_mixed_lengths_one_process(variant):
         assert torch.isfinite(x.grad).all()
 
 
-@pytest.mark.parametrize("use_mem_eff_path", [False, True])
+@pytest.mark.parametrize("use_mem_eff_path", [False, pytest.param(True, marks=NEEDS_CC1D)])
 def test_split_channel_halves(use_mem_eff_path):
     """bidir_mode='split': output channels [:d/2] come only from the forward scan of input channels [:d/2], and
     [d/2:] only from the backward scan of [d/2:]. Perturbing one input half must leave the other output half unchanged."""
@@ -133,3 +138,6 @@ def test_bad_options_raise():
         BiMamba2(DIM, bidir_mode="sum")
     with pytest.raises(ValueError, match="headdim"):
         BiMamba2(DIM, headdim=96, bidir_mode="split")
+    if not causal_conv1d_available():
+        with pytest.raises(ImportError, match="causal_conv1d"):
+            BiMamba2(DIM, use_mem_eff_path=True)

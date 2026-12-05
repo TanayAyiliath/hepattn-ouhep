@@ -7,6 +7,14 @@ from hepattn.models.dense import Dense
 from hepattn.models.encoder import Residual
 
 
+def causal_conv1d_available() -> bool:
+    try:
+        from causal_conv1d.cpp_functions import causal_conv1d_fwd_function  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 class BiMamba2(nn.Module):
     """Bidirectional Mamba-2 mixer with circular (wrap-around) padding for periodic phi.
 
@@ -44,6 +52,12 @@ class BiMamba2(nn.Module):
         d_model = dim // 2 if self.split else dim
         if (expand * d_model) % headdim:
             raise ValueError(f"expand * d_model = {expand * d_model} is not divisible by headdim {headdim} (bidir_mode={bidir_mode!r})")
+
+        if use_mem_eff_path and not causal_conv1d_available():
+            raise ImportError(
+                "use_mem_eff_path=True needs the causal_conv1d package (mamba_ssm's fused path calls causal_conv1d_fwd_function); "
+                "it is not installed in this environment. Use use_mem_eff_path=False."
+            )
 
         kw = {"d_model": d_model, "d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "use_mem_eff_path": use_mem_eff_path}
         self.fwd = Mamba2(**kw)
