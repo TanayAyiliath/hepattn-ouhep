@@ -17,7 +17,9 @@ export WT=${WT:-$HOME/hepattn-mamba}
 export TRITON_CACHE_DIR=/scratch/tanay/mamba/triton
 export TMPDIR=/scratch/tanay/mamba/tmp
 mkdir -p "$TRITON_CACHE_DIR" "$TMPDIR" /scratch/tanay/mamba/logs
-ENV=${MAMBA_ENV:-$(ls -d /scratch/tanay/pixi-envs/hepattn-*/envs/mamba | head -1)}
+# Env: $MAMBA_ENV, else the one recorded by the setup job (m_env), else the only mamba env.
+ENV=${MAMBA_ENV:-$(cat /scratch/tanay/mamba/MAMBA_ENV 2>/dev/null || ls -d /scratch/tanay/pixi-envs/hepattn-*/envs/mamba | head -1)}
+echo "env=$ENV"
 export PATH="$ENV/bin:$PATH"
 export PYTHONPATH="$WT/src:${PYTHONPATH:-}"
 
