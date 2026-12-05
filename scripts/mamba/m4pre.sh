@@ -1,7 +1,7 @@
 #!/bin/bash
 # M4-pre: Mamba tracking with Run 2's exact recipe (only the encoder + name differ). Modes:
 #   pf   (2 GPUs): sbatch -J m_m4pre_pf  -t 01:30:00 --gres=gpu:RTX6000:2 --ntasks=2 --ntasks-per-node=2 scripts/mamba/m_job.sbatch bash scripts/mamba/m4pre.sh pf
-#   fit  (2 GPUs): sbatch -J m_m4pre_fit -t <T>      --gres=gpu:RTX6000:2 --ntasks=2 --ntasks-per-node=2 --dependency=afterok:<pf> ... m4pre.sh fit
+#   fit  (2 GPUs): sbatch -J m_m4pre_fit -t <T>      --gres=gpu:RTX6000:2 --ntasks=2 --ntasks-per-node=2 --dependency=afterok:<pf> ... m4pre.sh fit   (VARIANT=split: --export=ALL,VARIANT=split)
 #   eval (1 GPU) : sbatch -J m_m4pre_eval -t 04:00:00 --dependency=afterok:<fit> scripts/mamba/m_job.sbatch bash scripts/mamba/m4pre.sh eval
 # eval = trackR2_test.sbatch: test on 354 val events with the fit's saved config + best-by-val ckpt, then run00 metrics.py and metrics_pt.py.
 set -euo pipefail
@@ -9,6 +9,10 @@ MODE=$1
 source "$WT/scripts/mamba/args.sh"; source "$WT/scripts/mamba/lib.sh"
 export PYTHONPATH="$WT/scripts/mamba:$PYTHONPATH"
 D=/scratch/tanay/mamba/M4pre
+# VARIANT=split (M4-pre-split): split encoder config, its own run dir and unit-test gate; everything else identical.
+# Submit with: sbatch --export=ALL,VARIANT=split ...
+if [ "${VARIANT:-full}" = split ]; then M4PRE=("${M4PRE_SPLIT[@]}"); D=/scratch/tanay/mamba/M4pre_split; : "${GATE_K:=split and not memeff1}"; fi
+echo "VARIANT=${VARIANT:-full} D=$D"
 RUN=(python "$EXP/run_tracking.py")
 DIAG=(--trainer.callbacks+=mdiag.TrackDiag --trainer.callbacks+=mdiag.MemProbe)
 FAIL=0; fail() { echo "CHECK FAIL: $*"; FAIL=1; }

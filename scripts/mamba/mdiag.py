@@ -124,3 +124,62 @@ class MemProbe(Callback):
 
     def on_fit_end(self, trainer, pl_module): self._dump(trainer)
     def on_test_end(self, trainer, pl_module): self._dump(trainer)
+
+
+class EncDecTimer(Callback):
+    """Test-time CUDA-event timing of model.encoder, model.decoder and the whole model.forward, per event (batch 1).
+
+    Registered after hepattn.callbacks.Compile (callback order), so it wraps the already compiled call: the events are
+    recorded outside the compiled graphs (Module._compiled_call_impl is replaced by a timed wrapper; if a submodule is
+    not compiled, its _call_impl is wrapped the same way). The first ENCDEC_WARM events (default 10) are dropped.
+    ENCDEC_OUT=<file.csv> -> per-event rows: batch_idx, n_hits, encoder_ms, decoder_ms, forward_ms.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows, self._ev = [], {}
+        self.warm = int(os.environ.get("ENCDEC_WARM", "10"))
+
+    def _timed(self, key, fn):
+        def run(*args, **kwargs):
+            s, e = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+            s.record(); out = fn(*args, **kwargs); e.record()
+            self._ev.setdefault(key, []).append((s, e))
+            return out
+        return run
+
+    def on_test_start(self, trainer, pl_module):
+        model = pl_module.model
+        for name in ("encoder", "decoder"):
+            m = getattr(model, name)
+            inner = m._compiled_call_impl if m._compiled_call_impl is not None else m._call_impl  # noqa: SLF001
+            print(f"[encdec] {name}: compiled={m._compiled_call_impl is not None}", flush=True)  # noqa: SLF001
+            m._compiled_call_impl = self._timed(name, inner)  # noqa: SLF001
+        self._orig_forward = model.forward
+        model.forward = self._timed("forward", self._orig_forward)
+
+    def on_test_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+        torch.cuda.synchronize()
+        ms = {k: sum(s.elapsed_time(e) for s, e in v) for k, v in self._ev.items()}
+        calls = {k: len(v) for k, v in self._ev.items()}
+        self._ev = {}
+        try:
+            n_hits = int(batch[0]["hit_valid"].shape[1])
+        except (KeyError, IndexError, TypeError, AttributeError):
+            n_hits = -1
+        self.rows.append((batch_idx, n_hits, ms.get("encoder", float("nan")), ms.get("decoder", float("nan")), ms.get("forward", float("nan")), calls))
+
+    def on_test_end(self, trainer, pl_module):
+        pl_module.model.forward = self._orig_forward
+        rows = self.rows[self.warm:]
+        out = os.environ.get("ENCDEC_OUT")
+        if out:
+            with open(out, "w", newline="") as f:
+                w = csv.writer(f); w.writerow(["batch_idx", "n_hits", "encoder_ms", "decoder_ms", "forward_ms"])
+                w.writerows(r[:5] for r in rows)
+        if rows:
+            t = torch.tensor([r[2:5] for r in rows], dtype=torch.float64)
+            m, s = t.mean(0), t.std(0)
+            print(f"[encdec] events={len(rows)} (after {self.warm} warm-up) calls/event={rows[-1][5]} | "
+                  f"encoder {m[0]:.2f} ± {s[0]:.2f} ms | decoder {m[1]:.2f} ± {s[1]:.2f} ms | forward {m[2]:.2f} ± {s[2]:.2f} ms | "
+                  f"median enc/dec/fwd {t.median(0).values.tolist()}", flush=True)

@@ -25,3 +25,5 @@ M2B=(--config $EXP/configs/filtering-mamba-split.yaml --config $WT/scripts/mamba
      --trainer.devices=1 --trainer.max_epochs=80 --trainer.precision=bf16-mixed --name=mamba-split_HF-600MeV-eta2p5)
 # F3's real merged config (benchmark fF_F3 36675198), the reference for M2b's config diff.
 F3_CFG=/scratch/tanay/logs/run00/filterfit/F3/HF-600MeV-eta2p5_20261205-T122158/config.yaml
+# M4-pre-split (user 2026-12-05): M4-pre exactly, with the split encoder (5.04 M params). m4pre.sh with VARIANT=split.
+M4PRE_SPLIT=(--config $EXP/configs/tracking-mamba-split.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
