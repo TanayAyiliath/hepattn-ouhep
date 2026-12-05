@@ -39,15 +39,18 @@ python "$WT/scripts/mamba/cfgdiff.py" "$PF/f3.yaml" "$PF/m2.yaml" || fail "confi
 
 echo "== (2) LR: 30 steps of the real 80-epoch OneCycle schedule"
 export HEPDIAG_OUT=$PF/a/diag HEPDIAG_STOP_STEPS=30
-gpu_mem_log "$PF/gpumem_a.csv"
+gpu_mem_log "$PF/gpumem.csv"
 "${RUN[@]}" "${M2[@]}" --trainer.default_root_dir="$PF/a" "${DIAG[@]}" || fail "LR run exit $?"
 unset HEPDIAG_STOP_STEPS
 python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --cfg "$PF/m2.yaml" --spe 1416 --min-steps 30 || fail "LR/finite check"
 
 echo "== (3) short fit: limit_train_batches 20, limit_val_batches 5, max_epochs 1"
+# OneCycleLR with total_steps=20 and pct_start 0.05 has 0.05*20-1 = 0 warm-up steps and raises ZeroDivisionError
+# (36661139). This step is plumbing only (the real 80-epoch schedule is checked in (2)), so pct_start is 0.1 here.
+SHORT_LRS='--model.lrs_config={initial: 1e-5, max: 5e-5, end: 1e-6, pct_start: 0.1, weight_decay: 1e-5}'
 export HEPDIAG_OUT=$PF/b/diag
-"${RUN[@]}" "${M2[@]}" --trainer.default_root_dir="$PF/b" "${DIAG[@]}" --trainer.max_epochs=1 --trainer.limit_train_batches=20 --trainer.limit_val_batches=5 || fail "short fit exit $?"
+"${RUN[@]}" "${M2[@]}" --trainer.default_root_dir="$PF/b" "${DIAG[@]}" --trainer.max_epochs=1 --trainer.limit_train_batches=20 --trainer.limit_val_batches=5 "$SHORT_LRS" || fail "short fit exit $?"
 python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" --min-steps 20 || fail "short fit finite check"
 ls "$PF"/b/*/ckpts/ || fail "no checkpoint"
-echo "peak_gpu_mem_MiB=$(gpu_mem_peak "$PF/gpumem_a.csv")"
+echo "peak_gpu_mem_MiB (nvidia-smi memory.used, includes the PyTorch cache)=$(gpu_mem_peak "$PF/gpumem.csv")"
 [ $FAIL = 0 ] && echo "PREFLIGHT PASS" || { echo "PREFLIGHT FAIL"; exit 1; }
