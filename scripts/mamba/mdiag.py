@@ -74,3 +74,53 @@ class TrackDiag(Callback):
             if f is not None and not f.closed:
                 f.flush()
                 f.close()
+
+
+class MemProbe(Callback):
+    """Per-batch torch.cuda.max_memory_allocated / max_memory_reserved (peak since the batch started), train and val.
+    Writes $MEMPROBE_OUT/mem.csv (phase, epoch, batch_idx, n_hits, peak_alloc_MiB, peak_reserved_MiB) and prints the maxima."""
+
+    def __init__(self):
+        super().__init__()
+        self.out = os.environ.get("MEMPROBE_OUT")
+        self.rows = []
+
+    @staticmethod
+    def _n_hits(batch):
+        inp = batch[0] if isinstance(batch, (list, tuple)) else batch
+        if isinstance(inp, dict) and torch.is_tensor(inp.get("hit_valid")):
+            return int(inp["hit_valid"].shape[-1])
+        return -1
+
+    def _start(self):
+        torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats()
+
+    def _end(self, phase, trainer, batch, batch_idx):
+        torch.cuda.synchronize()
+        self.rows.append((phase, trainer.current_epoch, batch_idx, self._n_hits(batch),
+                          torch.cuda.max_memory_allocated() / 2**20, torch.cuda.max_memory_reserved() / 2**20))
+
+    def on_train_batch_start(self, trainer, pl_module, batch, batch_idx): self._start()
+    def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx): self._end("train", trainer, batch, batch_idx)
+    def on_validation_batch_start(self, trainer, pl_module, batch, batch_idx, dataloader_idx=0): self._start()
+    def on_validation_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=0): self._end("val", trainer, batch, batch_idx)
+    def on_test_batch_start(self, trainer, pl_module, batch, batch_idx, dataloader_idx=0): self._start()
+    def on_test_batch_end(self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=0): self._end("test", trainer, batch, batch_idx)
+
+    def _dump(self, trainer):
+        if not trainer.is_global_zero or not self.rows:
+            return
+        if self.out:
+            os.makedirs(self.out, exist_ok=True)
+            with open(f"{self.out}/mem_rank0.csv", "w") as f:
+                f.write("phase,epoch,batch_idx,n_hits,peak_alloc_MiB,peak_reserved_MiB\n")
+                f.writelines(f"{p},{e},{b},{n},{a:.1f},{r:.1f}\n" for p, e, b, n, a, r in self.rows)
+        for ph in ("train", "val", "test"):
+            rs = [r for r in self.rows if r[0] == ph]
+            if rs:
+                top = max(rs, key=lambda r: r[4])
+                print(f"[memprobe] {ph}: batches={len(rs)} max_memory_allocated={top[4]:.0f} MiB (n_hits={top[3]}) "
+                      f"max_memory_reserved={max(r[5] for r in rs):.0f} MiB", flush=True)
+
+    def on_fit_end(self, trainer, pl_module): self._dump(trainer)
+    def on_test_end(self, trainer, pl_module): self._dump(trainer)
