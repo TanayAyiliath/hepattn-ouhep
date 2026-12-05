@@ -10,13 +10,20 @@ from hepattn.models.encoder import Residual
 class BiMamba2(nn.Module):
     """Bidirectional Mamba-2 mixer with circular (wrap-around) padding for periodic phi."""
 
-    def __init__(self, dim: int, d_state: int = 64, d_conv: int = 4, expand: int = 2,
-                 headdim: int = 64, bidirectional: bool = True, wrap: int = 256) -> None:
+    def __init__(
+        self,
+        dim: int,
+        d_state: int = 64,
+        d_conv: int = 4,
+        expand: int = 2,
+        headdim: int = 64,
+        bidirectional: bool = True,
+        wrap: int = 256,
+    ) -> None:
         super().__init__()
         from mamba_ssm import Mamba2  # lazy import so hepattn works without mamba_ssm
 
-        kw = {"d_model": dim, "d_state": d_state, "d_conv": d_conv, "expand": expand,
-              "headdim": headdim, "use_mem_eff_path": False}
+        kw = {"d_model": dim, "d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "use_mem_eff_path": False}
         self.fwd = Mamba2(**kw)
         self.bwd = Mamba2(**kw) if bidirectional else None
         self.wrap = wrap
@@ -35,42 +42,61 @@ class BiMamba2(nn.Module):
 
 
 class MambaEncoderLayer(nn.Module):
-    def __init__(self, dim: int, norm: str = "CustomLayerNorm", layer_scale: float | None = None,
-                 drop_path: float = 0.0, dense_kwargs: dict | None = None,
-                 mamba_kwargs: dict | None = None) -> None:
+    def __init__(
+        self,
+        dim: int,
+        norm: str = "CustomLayerNorm",
+        layer_scale: float | None = None,
+        drop_path: float = 0.0,
+        dense_kwargs: dict | None = None,
+        mamba_kwargs: dict | None = None,
+    ) -> None:
         super().__init__()
-        self.mixer = Residual(BiMamba2(dim, **(mamba_kwargs or {})), dim=dim, norm=norm,
-                              layer_scale=layer_scale, drop_path=drop_path)
-        self.dense = Residual(Dense(dim, **(dense_kwargs or {})), dim=dim, norm=norm,
-                              layer_scale=layer_scale, drop_path=drop_path)
+        self.mixer = Residual(BiMamba2(dim, **(mamba_kwargs or {})), dim=dim, norm=norm, layer_scale=layer_scale, drop_path=drop_path)
+        self.dense = Residual(Dense(dim, **(dense_kwargs or {})), dim=dim, norm=norm, layer_scale=layer_scale, drop_path=drop_path)
 
     def forward(self, x: Tensor) -> Tensor:
         return self.dense(self.mixer(x))
 
 
 class MambaEncoder(nn.Module):
-    def __init__(self, num_layers: int, dim: int, norm: str = "CustomLayerNorm",
-                 layer_scale: float | None = None, drop_path: float = 0.0,
-                 dense_kwargs: dict | None = None, **mamba_kwargs) -> None:
-        """Same call signature as hepattn.models.Encoder. mamba_kwargs: d_state, d_conv, expand, headdim, bidirectional, wrap."""
+    def __init__(
+        self,
+        num_layers: int,
+        dim: int,
+        norm: str = "CustomLayerNorm",
+        layer_scale: float | None = None,
+        drop_path: float = 0.0,
+        dense_kwargs: dict | None = None,
+        **mamba_kwargs,
+    ) -> None:
+        """Same call signature as hepattn.models.Encoder. mamba_kwargs: d_state, d_conv, expand, headdim, bidirectional, wrap.
+
+        Notes:
+            - Sorting uses a stable argsort on an fp32 copy of the sort key, so the hit order (and therefore the
+              recurrent state) is deterministic. Ties that already exist in the key (e.g. fp16 phi) are broken by
+              input index. Feed fp32 inputs to avoid creating ties in the first place.
+            - Padded hits are zeroed, but with batch size > 1 they still pass through the scan and decay the state
+              (Mamba2's dt has a bias). Training here uses batch size 1, where MaskFormer drops the mask.
+        """
         super().__init__()
         self.num_layers = num_layers
         self.dim = dim
         self.attn_type = "mamba"  # MaskFormer reads encoder.attn_type
         self.window_size = None
-        self.layers = nn.ModuleList(
-            [MambaEncoderLayer(dim, norm, layer_scale, drop_path, dense_kwargs, mamba_kwargs) for _ in range(num_layers)]
-        )
+        self.layers = nn.ModuleList([
+            MambaEncoderLayer(dim, norm, layer_scale, drop_path, dense_kwargs, mamba_kwargs) for _ in range(num_layers)
+        ])
 
-    def set_backend(self, attn_type: str) -> None:  # no-op, API compatibility
-        pass
+    def set_backend(self, attn_type: str) -> str:  # no-op, API compatibility
+        return self.attn_type
 
     # Run Mamba's triton kernels eagerly so hepattn.callbacks.Compile does not trace them.
     @torch.compiler.disable
     def forward(self, x: Tensor, x_sort_value: Tensor | None = None, kv_mask: Tensor | None = None, **kwargs) -> Tensor:
         x_sort_idx = None
         if x_sort_value is not None:
-            x_sort_idx = torch.argsort(x_sort_value, dim=-1)
+            x_sort_idx = torch.argsort(x_sort_value.float(), dim=-1, stable=True)
             x = torch.gather(x, dim=-2, index=x_sort_idx.unsqueeze(-1).expand_as(x))
             if kv_mask is not None:
                 kv_mask = torch.gather(kv_mask, dim=-1, index=x_sort_idx)
