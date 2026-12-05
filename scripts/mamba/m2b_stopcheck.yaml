@@ -1,0 +1,5 @@
+# M2b pre-flight only: short epochs to exercise the stop-after-N-epochs callback and checkpointing on the real
+# 80-epoch OneCycle (total steps 80 x 20 = 1600, so warm-up is 80 steps and OneCycle is valid).
+trainer:
+  limit_train_batches: 20
+  limit_val_batches: 5

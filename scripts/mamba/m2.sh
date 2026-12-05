@@ -19,7 +19,7 @@ if [ "$MODE" = fit ]; then
   if [ -n "${RESUME:-}" ]; then export HEPDIAG_OUT=$OUT/diag_$SLURM_JOB_ID; EXTRA=(--ckpt_path "$RESUME"); else
     [ -e "$OUT" ] && { echo "FATAL: $OUT exists (use RESUME=)"; exit 1; }; export HEPDIAG_OUT=$OUT/diag; EXTRA=(); fi
   mkdir -p "$OUT"; gpu_mem_log "$OUT/gpumem_$SLURM_JOB_ID.csv"
-  date; rc=0; "${RUN[@]}" "${M2[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" "${EXTRA[@]}" || rc=$?; date
+  date; rc=0; run_watched "${RUN[@]}" "${M2[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" "${EXTRA[@]}" || rc=$?; date
   echo "fit exit=$rc peak_gpu_mem_MiB=$(gpu_mem_peak "$OUT/gpumem_$SLURM_JOB_ID.csv")"; exit $rc
 fi
 

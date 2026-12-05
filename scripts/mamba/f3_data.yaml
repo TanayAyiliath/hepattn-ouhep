@@ -1,0 +1,8 @@
+# F3 data settings as a config file (no inline CLI dicts): the charge_frac clip of the benchmark's
+# /scratch/tanay/run00/filterfit/f3_clip.yaml plus F3's cuts and input dtype (args.sh F3). Used by M2b.
+data:
+  feature_clip:
+    charge_frac: 1.0
+  particle_min_pt: 0.6
+  particle_max_abs_eta: 2.5
+  input_dtype: float32

@@ -56,7 +56,7 @@ pf)
 fit)
   OUT=$D/fit; [ -e "$OUT" ] && { echo "FATAL: $OUT exists"; exit 1; }; mkdir -p "$OUT"; gpu_mem_log "$OUT/gpumem.csv"
   export HEPDIAG_OUT=$OUT/diag MEMPROBE_OUT=$OUT/mem
-  date; T0=$(date +%s); rc=0; srun "${RUN[@]}" fit "${M4PRE[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" || rc=$?; date
+  date; T0=$(date +%s); rc=0; run_watched srun "${RUN[@]}" fit "${M4PRE[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" || rc=$?; date
   echo "fit exit=$rc wall_s=$(( $(date +%s) - T0 ))"; exit $rc
   ;;
 eval)

@@ -19,3 +19,9 @@ F2H=/ourdisk/hpc/ouhep/tanay/dont_archive/F2/epoch=040-val_loss=0.16836
 R2_HE=(--data.hit_eval_train=${F2H}_train_eval.h5 --data.hit_eval_val=${F2H}_val_eval.h5 --data.hit_eval_test=${F2H}_val_eval.h5)
 M4PRE=(--config $EXP/configs/tracking-mamba.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
 R2_REF=(--config $EXP/configs/tracking.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
+# M2b (user 2026-12-05): M2 with the split encoder (m_bench2 choice), clip/cuts/dtype from a config file,
+# 80-epoch OneCycle unchanged, stopped after epoch 20 by hepdiag (HEPDIAG_STOP_EPOCHS=21, as Phase B).
+M2B=(--config $EXP/configs/filtering-mamba-split.yaml --config $WT/scripts/mamba/ckpt_top3.yaml --config $WT/scripts/mamba/f3_data.yaml
+     --trainer.devices=1 --trainer.max_epochs=80 --trainer.precision=bf16-mixed --name=mamba-split_HF-600MeV-eta2p5)
+# F3's real merged config (benchmark fF_F3 36675198), the reference for M2b's config diff.
+F3_CFG=/scratch/tanay/logs/run00/filterfit/F3/HF-600MeV-eta2p5_20261205-T122158/config.yaml

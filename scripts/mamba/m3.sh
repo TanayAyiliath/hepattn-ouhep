@@ -51,7 +51,7 @@ overfit8)
   OV=(--data.num_train=8 --data.num_val=8 --data.val_dir="$DATA/train/" --data.hit_eval_val="${H}_train_eval.h5"
       --trainer.max_epochs=300 --trainer.check_val_every_n_epoch=25)
   export HEPDIAG_OUT=$OUT/diag
-  "${RUN[@]}" fit "${TRK[@]}" "${HE[@]}" "${OV[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" || fail "fit exit $?"
+  run_watched "${RUN[@]}" fit "${TRK[@]}" "${HE[@]}" "${OV[@]}" --trainer.default_root_dir="$OUT" "${DIAG[@]}" || fail "fit exit $?"
   python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" --min-steps 2400 || fail "finite check"
   python - "$HEPDIAG_OUT/steps.csv" <<'PY' || fail "loss did not fall well below start"
 import csv, statistics, sys

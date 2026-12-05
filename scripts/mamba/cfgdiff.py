@@ -1,4 +1,7 @@
-"""Diff two merged (--print_config) configs. Exit 1 if anything differs outside the encoder block and the run name."""
+"""Diff two merged (--print_config) configs. Exit 1 if anything differs outside the encoder block and the run name.
+
+Usage: cfgdiff.py REF NEW [--allow key1,key2,...]  (extra allowed keys/prefixes, e.g. trainer.default_root_dir)
+"""
 import sys
 
 import yaml
@@ -20,6 +23,8 @@ def flat(d, p=""):
     return {p: d}
 
 
+extra = sys.argv[sys.argv.index("--allow") + 1].split(",") if "--allow" in sys.argv else []
+ALLOWED = ALLOWED + tuple(extra)
 a, b = (flat(yaml.safe_load(open(f))) for f in sys.argv[1:3])
 bad = 0
 for k in sorted(set(a) | set(b)):
