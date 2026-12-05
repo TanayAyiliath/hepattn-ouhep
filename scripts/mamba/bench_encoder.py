@@ -18,9 +18,21 @@ from hepattn.models.mamba_encoder import MambaEncoder
 DIM = 256
 
 
+# Mamba variants: kind -> (bidir_mode, use_mem_eff_path). "mamba" = the original (full, no fused path).
+MAMBA_KINDS = {
+    "mamba": ("full", False),
+    "mamba_full": ("full", False),
+    "mamba_full_memeff": ("full", True),
+    "mamba_split": ("split", False),
+    "mamba_split_memeff": ("split", True),
+}
+
+
 def build(kind):
-    if kind == "mamba":
-        return MambaEncoder(num_layers=8, dim=DIM, dense_kwargs={"activation": "SwiGLU"}, d_state=64, headdim=64, bidirectional=True, wrap=256)
+    if kind in MAMBA_KINDS:
+        mode, memeff = MAMBA_KINDS[kind]
+        return MambaEncoder(num_layers=8, dim=DIM, dense_kwargs={"activation": "SwiGLU"}, d_state=64, headdim=64, bidirectional=True, wrap=256,
+                            bidir_mode=mode, use_mem_eff_path=memeff)
     # Mirrors the encoder block of configs/tracking.yaml
     return Encoder(
         num_layers=8,
@@ -55,14 +67,15 @@ def main():
     p.add_argument("--sizes", type=int, nargs="+", default=[20000, 40000, 60000])
     p.add_argument("--warmup", type=int, default=5)
     p.add_argument("--iters", type=int, default=20)
-    p.add_argument("--kinds", nargs="+", default=["mamba", "attn_eager", "attn_compiled"])
+    p.add_argument("--kinds", nargs="+", default=["mamba", "attn_eager", "attn_compiled"],
+                   help=f"any of {list(MAMBA_KINDS)} + attn_eager, attn_compiled")
     p.add_argument("--out", default=None)
     a = p.parse_args()
 
     results = []
     for kind in a.kinds:
         torch.manual_seed(0)
-        enc = build("mamba" if kind == "mamba" else "attn").cuda()
+        enc = build(kind if kind in MAMBA_KINDS else "attn").cuda()
         n_params = sum(p.numel() for p in enc.parameters())
         if kind == "attn_compiled":
             enc = torch.compile(enc, dynamic=True)
@@ -97,9 +110,9 @@ def main():
         del enc
         torch.cuda.empty_cache()
 
-    print(f"{'kind':14s} {'n_hits':>7s} {'fwd ms':>8s} {'fwd+bwd ms':>11s} {'peak GB':>8s}")
+    print(f"{'kind':20s} {'params':>9s} {'n_hits':>7s} {'fwd ms':>8s} {'fwd+bwd ms':>11s} {'peak GB':>8s}")
     for r in results:
-        print(f"{r['kind']:14s} {r['n_hits']:7d} {r.get('fwd_ms', float('nan')):8.2f} {r.get('fwd_bwd_ms', float('nan')):11.2f} {r.get('fwd_bwd_peak_GB', float('nan')):8.2f}")
+        print(f"{r['kind']:20s} {r['params']:9d} {r['n_hits']:7d} {r.get('fwd_ms', float('nan')):8.2f} {r.get('fwd_bwd_ms', float('nan')):11.2f} {r.get('fwd_bwd_peak_GB', float('nan')):8.2f}")
     if a.out:
         with open(a.out, "w") as f:
             json.dump({"gpu": torch.cuda.get_device_name(), "torch": torch.__version__, "results": results}, f, indent=2)

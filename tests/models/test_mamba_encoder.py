@@ -12,9 +12,15 @@ DIM = 256
 DEV = "cuda"
 
 
-def make(num_layers=2, wrap=256):
+# (bidir_mode, use_mem_eff_path)
+VARIANTS = [("full", False), ("full", True), ("split", False), ("split", True)]
+VARIANT_IDS = [f"{m}-memeff{int(e)}" for m, e in VARIANTS]
+
+
+def make(num_layers=2, wrap=256, bidir_mode="full", use_mem_eff_path=False):
     torch.manual_seed(0)
-    enc = MambaEncoder(num_layers=num_layers, dim=DIM, dense_kwargs={"activation": "SwiGLU"}, d_state=64, headdim=64, wrap=wrap)
+    enc = MambaEncoder(num_layers=num_layers, dim=DIM, dense_kwargs={"activation": "SwiGLU"}, d_state=64, headdim=64, wrap=wrap,
+                       bidir_mode=bidir_mode, use_mem_eff_path=use_mem_eff_path)
     return enc.to(DEV).eval()
 
 
@@ -32,9 +38,10 @@ def test_unsort_sort_identity():
     assert torch.equal(enc(x, x_sort_value=phi), x)
 
 
+@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
 @pytest.mark.parametrize("n", [100, 5000, 60000])
-def test_shape_finite_backward(n):
-    enc = make().train()
+def test_shape_finite_backward(n, variant):
+    enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1]).train()
     x, phi = inputs(n)
     x.requires_grad_(True)
     with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -46,9 +53,10 @@ def test_shape_finite_backward(n):
     assert all(torch.isfinite(p.grad).all() for p in enc.parameters() if p.grad is not None)
 
 
-def test_permutation_equivariance():
+@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+def test_permutation_equivariance(variant):
     """Shuffling hits (unique phi) must shuffle the output the same way: output depends only on phi order."""
-    enc = make()
+    enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1])
     x, phi = inputs()
     perm = torch.randperm(x.shape[1], device=DEV)
     with torch.no_grad():
@@ -57,8 +65,9 @@ def test_permutation_equivariance():
     torch.testing.assert_close(y_perm, y[:, perm], atol=1e-4, rtol=1e-4)
 
 
-def test_all_true_mask_matches_no_mask():
-    enc = make()
+@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+def test_all_true_mask_matches_no_mask(variant):
+    enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1])
     x, phi = inputs()
     mask = torch.ones(x.shape[:2], dtype=torch.bool, device=DEV)
     with torch.no_grad():
@@ -81,11 +90,12 @@ def test_fp16_phi_tie_sensitivity():
     assert True
 
 
-def test_mixed_lengths_one_process():
+@pytest.mark.parametrize("variant", VARIANTS, ids=VARIANT_IDS)
+def test_mixed_lengths_one_process(variant):
     """Regression: lengths whose padded size has different divisibility by 16 in one process (as in training, where
     every event has a different hit count). Before the LEN_MULTIPLE padding, a Triton config autotuned for one
     integer specialization was reused for the other and failed with OutOfResources (shared memory) at 60000 hits."""
-    enc = make().train()
+    enc = make(bidir_mode=variant[0], use_mem_eff_path=variant[1]).train()
     for n in (5000, 60000, 13331, 56789):
         x, phi = inputs(n, seed=n)
         x.requires_grad_(True)
@@ -94,3 +104,32 @@ def test_mixed_lengths_one_process():
         y.float().pow(2).mean().backward()
         assert torch.isfinite(y).all()
         assert torch.isfinite(x.grad).all()
+
+
+@pytest.mark.parametrize("use_mem_eff_path", [False, True])
+def test_split_channel_halves(use_mem_eff_path):
+    """bidir_mode='split': output channels [:d/2] come only from the forward scan of input channels [:d/2], and
+    [d/2:] only from the backward scan of [d/2:]. Perturbing one input half must leave the other output half unchanged."""
+    from hepattn.models.mamba_encoder import BiMamba2
+
+    torch.manual_seed(0)
+    m = BiMamba2(DIM, d_state=64, headdim=64, wrap=256, bidir_mode="split", use_mem_eff_path=use_mem_eff_path).to(DEV).eval()
+    x, _ = inputs(3000)
+    h = DIM // 2
+    with torch.no_grad():
+        y = m(x)
+        x_hi = x.clone(); x_hi[..., h:] += torch.randn_like(x_hi[..., h:])
+        x_lo = x.clone(); x_lo[..., :h] += torch.randn_like(x_lo[..., :h])
+        y_hi, y_lo = m(x_hi), m(x_lo)
+    assert y.shape == x.shape
+    assert torch.equal(y_hi[..., :h], y[..., :h]) and not torch.equal(y_hi[..., h:], y[..., h:])
+    assert torch.equal(y_lo[..., h:], y[..., h:]) and not torch.equal(y_lo[..., :h], y[..., :h])
+
+
+def test_bad_options_raise():
+    from hepattn.models.mamba_encoder import BiMamba2
+
+    with pytest.raises(ValueError, match="bidir_mode"):
+        BiMamba2(DIM, bidir_mode="sum")
+    with pytest.raises(ValueError, match="headdim"):
+        BiMamba2(DIM, headdim=96, bidir_mode="split")

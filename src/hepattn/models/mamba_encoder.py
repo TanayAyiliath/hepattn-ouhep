@@ -8,9 +8,18 @@ from hepattn.models.encoder import Residual
 
 
 class BiMamba2(nn.Module):
-    """Bidirectional Mamba-2 mixer with circular (wrap-around) padding for periodic phi."""
+    """Bidirectional Mamba-2 mixer with circular (wrap-around) padding for periodic phi.
+
+    bidir_mode:
+        "full":  forward and backward Mamba2 both scan all `dim` channels; outputs are summed.
+        "split": the forward Mamba2 scans channels [:dim/2] and the backward Mamba2 scans channels [dim/2:], each with
+                 d_model = dim/2; outputs are concatenated (as BidirMambaBlock in jburzy/ssm_tracking). About a quarter of
+                 the mixer parameters of "full" at the same expand.
+    use_mem_eff_path: Mamba2's fused in_proj/conv/scan/out_proj kernel (mamba_split_conv1d_scan_combined).
+    """
 
     LEN_MULTIPLE = 16
+    BIDIR_MODES = ("full", "split")
 
     def __init__(
         self,
@@ -21,14 +30,26 @@ class BiMamba2(nn.Module):
         headdim: int = 64,
         bidirectional: bool = True,
         wrap: int = 256,
+        bidir_mode: str = "full",
+        use_mem_eff_path: bool = False,
     ) -> None:
         super().__init__()
         from mamba_ssm import Mamba2  # lazy import so hepattn works without mamba_ssm
 
-        kw = {"d_model": dim, "d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "use_mem_eff_path": False}
+        if bidir_mode not in self.BIDIR_MODES:
+            raise ValueError(f"bidir_mode must be one of {self.BIDIR_MODES}, got {bidir_mode!r}")
+        self.split = bidirectional and bidir_mode == "split"
+        if self.split and dim % 2:
+            raise ValueError(f"bidir_mode='split' needs an even dim, got {dim}")
+        d_model = dim // 2 if self.split else dim
+        if (expand * d_model) % headdim:
+            raise ValueError(f"expand * d_model = {expand * d_model} is not divisible by headdim {headdim} (bidir_mode={bidir_mode!r})")
+
+        kw = {"d_model": d_model, "d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "use_mem_eff_path": use_mem_eff_path}
         self.fwd = Mamba2(**kw)
         self.bwd = Mamba2(**kw) if bidirectional else None
         self.wrap = wrap
+        self.half = d_model
 
     def forward(self, x: Tensor, **kwargs) -> Tensor:
         seq_len = x.shape[1]
@@ -44,9 +65,12 @@ class BiMamba2(nn.Module):
         extra = -(seq_len + 2 * w) % self.LEN_MULTIPLE
         idx = torch.arange(-w, seq_len + w + extra, device=x.device) % seq_len
         x = x[:, idx]
-        out = self.fwd(x)
-        if self.bwd is not None:
-            out = out + self.bwd(x.flip(1)).flip(1)
+        if self.split:
+            out = torch.cat([self.fwd(x[..., : self.half].contiguous()), self.bwd(x[..., self.half :].flip(1).contiguous()).flip(1)], dim=-1)
+        else:
+            out = self.fwd(x)
+            if self.bwd is not None:
+                out = out + self.bwd(x.flip(1)).flip(1)
         return out[:, w : w + seq_len]
 
 
@@ -83,8 +107,10 @@ class MambaEncoder(nn.Module):
         headdim: int = 64,
         bidirectional: bool = True,
         wrap: int = 256,
+        bidir_mode: str = "full",
+        use_mem_eff_path: bool = False,
     ) -> None:
-        """Same call signature as hepattn.models.Encoder, plus the BiMamba2 arguments.
+        """Same call signature as hepattn.models.Encoder, plus the BiMamba2 arguments (see BiMamba2 for bidir_mode).
 
         The Mamba arguments are explicit (not **kwargs) so that LightningCLI / jsonargparse accepts them in yaml configs.
 
@@ -96,7 +122,8 @@ class MambaEncoder(nn.Module):
               (Mamba2's dt has a bias). Training here uses batch size 1, where MaskFormer drops the mask.
         """
         super().__init__()
-        mamba_kwargs = {"d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "bidirectional": bidirectional, "wrap": wrap}
+        mamba_kwargs = {"d_state": d_state, "d_conv": d_conv, "expand": expand, "headdim": headdim, "bidirectional": bidirectional, "wrap": wrap,
+                        "bidir_mode": bidir_mode, "use_mem_eff_path": use_mem_eff_path}
         self.num_layers = num_layers
         self.dim = dim
         self.attn_type = "mamba"  # MaskFormer reads encoder.attn_type
