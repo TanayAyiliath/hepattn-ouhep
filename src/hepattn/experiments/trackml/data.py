@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 import h5py
@@ -32,8 +33,17 @@ class TrackMLDataset(Dataset):
         hit_filter_threshold: float = 0.1,
         dummy_data: bool = False,
         input_dtype: str = "float16",
+        feature_clip: dict | None = None,
+        strict_finite_inputs: bool = False,
     ):
         super().__init__()
+
+        # Optional per-field upper clip of |value| applied at load time, before the dtype cast, e.g. {"charge_frac": 1.0}.
+        # Default None = unchanged behaviour. (Two train hits have raw TrackML charge_frac of 5.6e5 / 7.2e5 > fp16 max.)
+        self.feature_clip = dict(feature_clip) if feature_clip else {}
+        # After the dtype cast every input is checked for inf/NaN. Default: warn loudly (event, field, count, raw max);
+        # strict_finite_inputs=True raises instead.
+        self.strict_finite_inputs = strict_finite_inputs
 
         # Upstream hard-casts inputs to fp16; keep that as default, allow float32/bfloat16 for diagnostics
         self.input_dtype = getattr(torch, input_dtype)
@@ -134,7 +144,18 @@ class TrackMLDataset(Dataset):
             targets[f"{feature}_valid"] = inputs[f"{feature}_valid"]
 
             for field in fields:
-                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].to_numpy(copy=True)).unsqueeze(0).to(self.input_dtype)
+                raw = feature_hits[field].to_numpy(copy=True)
+                cast = torch.from_numpy(raw).unsqueeze(0).to(self.input_dtype)
+                if cast.is_floating_point() and not torch.isfinite(cast).all():
+                    n_bad = int((~torch.isfinite(cast)).sum())
+                    msg = (
+                        f"Non-finite input after cast to {self.input_dtype}: event {self.event_names[idx]} field {feature}_{field}: "
+                        f"{n_bad} of {cast.numel()} values, raw max |x| = {float(np.nanmax(np.abs(raw))):.6g}"
+                    )
+                    if self.strict_finite_inputs:
+                        raise ValueError(msg)
+                    warnings.warn(msg, stacklevel=1)
+                inputs[f"{feature}_{field}"] = cast
 
         # Create the targets for whether a particle slot is used or not
         if num_particles > self.event_max_num_particles:
@@ -213,6 +234,10 @@ class TrackMLDataset(Dataset):
         particles["sintheta"] = np.sin(particles["theta"])
         particles["cosphi"] = np.cos(particles["phi"])
         particles["sinphi"] = np.sin(particles["phi"])
+
+        # Optional clip of input fields (feature_clip), before any dtype cast
+        for field, limit in self.feature_clip.items():
+            hits[field] = hits[field].clip(lower=-limit, upper=limit)
 
         # Apply particle level cuts based on particle fields
         particles = particles[particles["pt"] > self.particle_min_pt]
