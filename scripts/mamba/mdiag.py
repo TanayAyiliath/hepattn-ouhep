@@ -3,6 +3,8 @@
     --trainer.callbacks+=mdiag.TrackDiag      HEPDIAG_OUT=<dir>  -> steps.csv, epochs.csv
 steps.csv: global_step, epoch, batch_idx, lr, loss, grad_norm (before clipping, after AMP unscale), grad_finite, t_s
 epochs.csv: every val/* metric per validation epoch.
+HEPDIAG_STOP_EPOCHS=N: TrackDiag stops the fit after N completed epochs (validation of the last one included), on every
+rank (as hepdiag.StepDiag; the LR schedule is untouched).
 """
 
 import csv
@@ -23,8 +25,11 @@ class TrackDiag(Callback):
         self._steps_f = self._epochs_f = None
         self._epoch_keys = None
         self._t0 = time.time()
+        self.stop_epochs = int(os.environ["HEPDIAG_STOP_EPOCHS"]) if os.environ.get("HEPDIAG_STOP_EPOCHS") else None
 
     def setup(self, trainer, pl_module, stage):
+        if stage == "fit" and trainer.is_global_zero:
+            print(f"[mdiag] stop_epochs={self.stop_epochs}", flush=True)
         if stage != "fit" or not trainer.is_global_zero:
             return
         self.out.mkdir(parents=True, exist_ok=True)
@@ -57,6 +62,10 @@ class TrackDiag(Callback):
             self._steps_f.flush()
 
     def on_validation_epoch_end(self, trainer, pl_module):
+        if not trainer.sanity_checking and self.stop_epochs and trainer.current_epoch + 1 >= self.stop_epochs:
+            if trainer.is_global_zero:
+                print(f"[mdiag] stop_epochs={self.stop_epochs} reached after epoch {trainer.current_epoch}", flush=True)
+            trainer.should_stop = True  # every rank
         if trainer.sanity_checking or not trainer.is_global_zero or self._epochs_f is None:
             return
         m = {k: float(v) for k, v in trainer.callback_metrics.items() if k.startswith("val/")}
