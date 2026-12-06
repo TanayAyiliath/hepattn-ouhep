@@ -131,6 +131,24 @@ def test_split_channel_halves(use_mem_eff_path):
     assert torch.equal(y_lo[..., h:], y[..., h:]) and not torch.equal(y_lo[..., :h], y[..., :h])
 
 
+@pytest.mark.parametrize("use_mem_eff_path", [pytest.param(False, id="split-memeff0"), pytest.param(True, id="split-memeff1", marks=NEEDS_CC1D)])
+def test_wrap0_no_wraparound(use_mem_eff_path):
+    """wrap=0 (non-periodic key): the backward half at the last hit must not see the first hit (no wrap-around padding)."""
+    from hepattn.models.mamba_encoder import BiMamba2
+
+    torch.manual_seed(0)
+    mix = BiMamba2(DIM, wrap=0, bidir_mode="split", use_mem_eff_path=use_mem_eff_path).to(DEV).eval()
+    x = torch.randn(1, 37, DIM, device=DEV)  # 37 -> 11 hits of length padding
+    x2 = x.clone()
+    x2[:, 0] += 1.0
+    with torch.no_grad():
+        y, y2 = mix(x), mix(x2)
+    half = DIM // 2
+    assert y.shape == x.shape
+    assert torch.equal(y[:, -1, half:], y2[:, -1, half:])  # backward scan: last hit sees only itself (+ zero padding)
+    assert not torch.equal(y[:, -1, :half], y2[:, -1, :half])  # forward scan: last hit sees the first one
+
+
 def test_bad_options_raise():
     from hepattn.models.mamba_encoder import BiMamba2
 

@@ -27,3 +27,5 @@ M2B=(--config $EXP/configs/filtering-mamba-split.yaml --config $WT/scripts/mamba
 F3_CFG=/scratch/tanay/logs/run00/filterfit/F3/HF-600MeV-eta2p5_20261205-T122158/config.yaml
 # M4-pre-split (user 2026-12-05): M4-pre exactly, with the split encoder (5.04 M params). m4pre.sh with VARIANT=split.
 M4PRE_SPLIT=(--config $EXP/configs/tracking-mamba-split.yaml --trainer.devices=2 "${R2_HE[@]}" --trainer.max_epochs=10)
+# Run 2's real saved config (benchmark run2_fit), informational diff target for the Item 3 seed-2 runs.
+R2_SAVED=/scratch/tanay/logs/run00/run2/run2_fit/TRK-v8-3l-fast-fix-vec_20261205-T110535/config.yaml

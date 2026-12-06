@@ -77,8 +77,13 @@ class BiMamba2(nn.Module):
         # A fixed divisibility gives one specialization, which the autotuner tunes (and prunes) itself.
         # The extra hits are real wrap-around context (never zeros) and are sliced off with the rest of the padding.
         extra = -(seq_len + 2 * w) % self.LEN_MULTIPLE
-        idx = torch.arange(-w, seq_len + w + extra, device=x.device) % seq_len
-        x = x[:, idx]
+        if self.wrap == 0:
+            # wrap=0: a non-periodic sort key (e.g. eta). No wrap-around context at all: the length padding is zeros at
+            # the end, so the backward scan never sees hits from the other end of the sequence.
+            x = nn.functional.pad(x, (0, 0, 0, extra))
+        else:
+            idx = torch.arange(-w, seq_len + w + extra, device=x.device) % seq_len
+            x = x[:, idx]
         if self.split:
             out = torch.cat([self.fwd(x[..., : self.half].contiguous()), self.bwd(x[..., self.half :].flip(1).contiguous()).flip(1)], dim=-1)
         else:
