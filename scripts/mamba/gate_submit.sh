@@ -10,16 +10,27 @@
 #      (pf -> fit -> eval run one after another), so at most 2 m_* GPU jobs can ever run at once.
 set -uo pipefail
 CHAIN=$1; SUBMIT=$2
-LOG=/scratch/tanay/mamba/logs/gate.log
+LOG=/scratch/tanay/mamba/logs/gate.log; LOCK=/scratch/tanay/mamba/logs/gate.lockdir
 echo "$(date '+%F %T') gate[$CHAIN] waiting (job $SLURM_JOB_ID)" >> "$LOG"
 while true; do
   Q=$(squeue -u tanay -h -o '%i|%j|%T|%P|%r|%k' 2>/dev/null) || { sleep 120; continue; }
   bench=$(echo "$Q" | awk -F'|' '$2 !~ /^m_/ && $4 ~ /gpu/ && $3=="PENDING" && $5!="Dependency"' | wc -l)
   mpend=$(echo "$Q" | awk -F'|' '$2 ~ /^m_/ && $4 ~ /gpu/ && $3=="PENDING" && $5!="Dependency"' | wc -l)
   chains=$(echo "$Q" | awk -F'|' '$2 ~ /^m_/ && $4 ~ /gpu/ && ($3=="PENDING" || $3=="RUNNING") {print ($6 ~ /^chain:/ ? $6 : "job:" $1)}' | sort -u | wc -l)
-  if [ "$bench" = 0 ] && [ "$mpend" = 0 ] && [ "$chains" -lt 2 ]; then break; fi
+  if [ "$bench" = 0 ] && [ "$mpend" = 0 ] && [ "$chains" -lt 2 ]; then
+    # cross-node lock (mkdir is atomic on the shared fs) so two gates cannot both submit on the same reading
+    find "$LOCK" -maxdepth 0 -mmin +10 -exec rmdir {} \; 2>/dev/null
+    if mkdir "$LOCK" 2>/dev/null; then
+      Q2=$(squeue -u tanay -h -o '%i|%j|%T|%P|%r|%k')  # re-read under the lock
+      m2=$(echo "$Q2" | awk -F'|' '$2 ~ /^m_/ && $4 ~ /gpu/ && $3=="PENDING" && $5!="Dependency"' | wc -l)
+      c2=$(echo "$Q2" | awk -F'|' '$2 ~ /^m_/ && $4 ~ /gpu/ && ($3=="PENDING" || $3=="RUNNING") {print ($6 ~ /^chain:/ ? $6 : "job:" $1)}' | sort -u | wc -l)
+      [ "$m2" = 0 ] && [ "$c2" -lt 2 ] && break
+      rmdir "$LOCK"
+    fi
+  fi
   sleep 120
 done
+trap 'sleep 30; rmdir "$LOCK" 2>/dev/null' EXIT  # hold the lock until squeue shows the new jobs
 echo "$(date '+%F %T') gate[$CHAIN] open (bench_pd=$bench m_pd=$mpend chains=$chains) -> $SUBMIT" | tee -a "$LOG"
 # a clean submission environment: do not leak this CPU job's SLURM_* settings into the GPU jobs
 for v in $(env | grep -o '^SLURM_[A-Za-z_]*'); do unset "$v"; done
