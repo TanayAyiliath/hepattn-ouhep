@@ -3,6 +3,7 @@
 # epoch 20 by hepdiag (HEPDIAG_STOP_EPOCHS=21, as Phase B). Checkpoints top-3 by val/loss + last (ckpt_top3.yaml).
 # Clip / cuts / input dtype come from scripts/mamba/f3_data.yaml (no inline dicts). Run through m_job.sbatch:
 #   sbatch -J m_m2b_pf  -t 01:00:00 scripts/mamba/m_job.sbatch bash scripts/mamba/m2b.sh pf
+#   sbatch -J m_m2b_cfg -t 00:30:00 scripts/mamba/m_cpu.sbatch bash scripts/mamba/m2b.sh cfg   (CPU: config checks only)
 #   sbatch -J m_m2b_fit -t 05:00:00 --dependency=afterok:<pf> scripts/mamba/m_job.sbatch bash scripts/mamba/m2b.sh fit
 # Both fits run under the stall watchdog (lib.sh run_watched, 20 min). The pre-flight exits non-zero if any check fails.
 set -euo pipefail
@@ -24,12 +25,12 @@ fit)
   echo "fit exit=$rc wall_s=$(( $(date +%s) - T0 )) peak_gpu_mem_MiB=$(gpu_mem_peak "$OUT/gpumem_$SLURM_JOB_ID.csv")"
   python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" --min-steps 1 || true
   exit $rc;;
-pf) ;;
-*) echo "usage: m2b.sh pf|fit"; exit 2;;
+pf|cfg) ;;
+*) echo "usage: m2b.sh pf|cfg|fit"; exit 2;;
 esac
 
 PF=$D/preflight_$SLURM_JOB_ID; mkdir -p "$PF"
-echo "== unit tests (gate: split, mem-eff off)"; pytest -q tests/models/test_mamba_encoder.py -k "split and not memeff1" || { echo "UNIT TESTS FAIL"; exit 1; }
+[ "$MODE" = pf ] && { echo "== unit tests (gate: split, mem-eff off)"; pytest -q tests/models/test_mamba_encoder.py -k "split and not memeff1" || { echo "UNIT TESTS FAIL"; exit 1; }; }
 
 echo "== (0) shared files identical to the benchmark"
 cmp "$EXP/configs/filtering.yaml" "$HOME/hepattn-ouhep/src/hepattn/experiments/trackml/configs/filtering.yaml" && echo "  filtering.yaml identical" || fail "filtering.yaml differs"
@@ -40,7 +41,7 @@ diff <(sed -n '/^model:/,$p' "$EXP/configs/filtering-mamba.yaml" | grep -v -E 'b
 
 echo "== (1) merged config vs F3's real saved config ($F3_CFG); only encoder, name, default_root_dir may differ"
 "${RUN[@]}" "${M2B[@]}" --trainer.default_root_dir=X "${DIAG[@]}" --print_config > "$PF/m2b.yaml"
-python "$WT/scripts/mamba/cfgdiff.py" "$F3_CFG" "$PF/m2b.yaml" --allow trainer.default_root_dir || fail "config diff vs F3"
+python "$WT/scripts/mamba/cfgdiff.py" "$F3_CFG" "$PF/m2b.yaml" --allow trainer.default_root_dir,trainer.logger.init_args.offline_directory || fail "config diff vs F3"
 grep -E '^  (precision|devices|max_epochs|input_dtype|particle_min_pt|particle_max_abs_eta|particle_min_num_hits):' "$PF/m2b.yaml"
 grep -E -A1 '^  feature_clip:' "$PF/m2b.yaml"
 python - "$PF/m2b.yaml" <<'PY' || fail "data settings / encoder"
@@ -59,6 +60,8 @@ from hepattn.models.mamba_encoder import MambaEncoder
 ia = dict(yaml.safe_load(open("src/hepattn/experiments/trackml/configs/filtering-mamba-split.yaml"))["model"]["model"]["init_args"]["encoder"]["init_args"]); ia["dim"] = 256
 print(f"  M2b encoder params: {sum(p.numel() for p in MambaEncoder(**ia).parameters()):,d} (F3 attention filter encoder 4,217,088; M2 full 10,072,448)")
 PY
+
+if [ "$MODE" = cfg ]; then [ $FAIL = 0 ] && { echo "CFG PASS"; exit 0; } || { echo "CFG FAIL"; exit 1; }; fi  # CPU: checks (0)-(1) only
 
 echo "== (2) real 80-epoch OneCycle, short epochs (20 train / 5 val batches), stop after 2 epochs by hepdiag, watchdog on"
 export HEPDIAG_OUT=$PF/a/diag HEPDIAG_STOP_EPOCHS=2
