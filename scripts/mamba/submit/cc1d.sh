@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$HOME/hepattn-mamba"
 : "${FETCH:?}"
-G=$(sbatch --parsable -J m_cc1d_gpu -t 01:00:00 --comment=chain:cc1d --dependency=afterok:$FETCH --kill-on-invalid-dep=yes \
+DEP=(--dependency=afterok:$FETCH); [ "$(sacct -j $FETCH -X -n -o State | tr -d ' ')" = COMPLETED ] && DEP=()  # fetch already done
+G=$(sbatch --parsable -J m_cc1d_gpu -t 01:00:00 --comment=chain:cc1d "${DEP[@]}" --kill-on-invalid-dep=yes \
       scripts/mamba/m_job.sbatch bash scripts/mamba/cc1d_gpu.sh)
 I=$(sbatch --parsable -J m_cc1d_inst -t 00:15:00 --dependency=afterok:$G --kill-on-invalid-dep=yes \
       scripts/mamba/m_cpu.sbatch bash scripts/mamba/cc1d_install.sh)

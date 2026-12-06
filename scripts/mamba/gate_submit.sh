@@ -23,7 +23,7 @@ done
 echo "$(date '+%F %T') gate[$CHAIN] open (bench_pd=$bench m_pd=$mpend chains=$chains) -> $SUBMIT" | tee -a "$LOG"
 # a clean submission environment: do not leak this CPU job's SLURM_* settings into the GPU jobs
 for v in $(env | grep -o '^SLURM_[A-Za-z_]*'); do unset "$v"; done
-source ~/.bashrc >/dev/null 2>&1 || true
+set +u; source ~/.bashrc >/dev/null 2>&1 || true; set -u  # ~/.bashrc is not set -u safe
 cd "$HOME/hepattn-mamba"
 bash "$SUBMIT" 2>&1 | tee -a "$LOG"
 rc=${PIPESTATUS[0]}; echo "$(date '+%F %T') gate[$CHAIN] submit exit=$rc" >> "$LOG"; exit $rc
