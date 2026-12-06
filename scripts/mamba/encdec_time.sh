@@ -2,7 +2,7 @@
 # Encoder / decoder inference time per event (CUDA events, mdiag.EncDecTimer) for several tracking checkpoints, one
 # after another in the same job on the same GPU. Each: the run's saved config.yaml, its best-by-val checkpoint,
 # `test` on the val set with limit_test_batches = ENCDEC_WARM (10) + 50, Compile as in the eval, batch 1.
-# PredictionWriter and InferenceTimer are removed from the callback list (no eval h5 / times overwritten) and the
+# PredictionWriter, InferenceTimer and the mdiag/hepdiag diagnostics (MemProbe syncs the GPU) are removed from the callback list (no eval h5 / times overwritten) and the
 # Comet logger is off. Usage (1 GPU):
 #   sbatch -J m_encdec -t 01:00:00 scripts/mamba/m_job.sbatch bash scripts/mamba/encdec_time.sh TAG=CKPT [TAG=CKPT ...]
 set -euo pipefail
@@ -18,7 +18,7 @@ for pair in "$@"; do
   python - "$RD/config.yaml" "$OUT/$TAG.yaml" <<'PY'
 import sys, yaml
 c = yaml.safe_load(open(sys.argv[1]))
-cbs = [cb for cb in c["trainer"]["callbacks"] if cb["class_path"].rsplit(".", 1)[-1] not in ("PredictionWriter", "InferenceTimer")]
+cbs = [cb for cb in c["trainer"]["callbacks"] if cb["class_path"].rsplit(".", 1)[-1] not in ("PredictionWriter", "InferenceTimer", "TrackDiag", "MemProbe", "StepDiag")]
 cbs.append({"class_path": "mdiag.EncDecTimer"})
 c["trainer"]["callbacks"] = cbs; c["trainer"]["logger"] = False
 yaml.safe_dump(c, open(sys.argv[2], "w"), sort_keys=False)
