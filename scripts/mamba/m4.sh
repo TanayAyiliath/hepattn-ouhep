@@ -3,7 +3,9 @@
 # benchmark's Run 0 tracking recipe: F3 filter eval h5, 1 GPU x 30 epochs, fp32 inputs, stall watchdog.
 # use_mem_eff_path follows Item 1 (/scratch/tanay/mamba/cc1d/DECISION memeff=...; false if there is no decision).
 # Required env: F3STEM = F3 filter eval h5 stem (…/epoch=XXX-val_loss=Y; _train_eval.h5 / _val_eval.h5 appended),
-#               R0_CFG = Run 0 tracking config (from ~/research-log/run0_handoff.md), the recipe reference for the config diff.
+#               R0_CFG = the Run 0 tracking config (a1000's saved config + F3 h5; ~/research-log/run0_handoff.md), here our own
+#                        copy made with the benchmark's make_run0_config.py: /scratch/tanay/mamba/M4/r0_ref.yaml
+#               M4_CFG = R0_CFG with only encoder (split Mamba), name and input_dtype float32 changed (make_m4_config.py)
 # eval also uses R0_CKPT (Run 0's best-by-val ckpt) for the encoder/decoder timing, else a1000's epoch-29 ckpt.
 # Modes: pf | fit | resume | eval | cfgdiff (CPU: diff vs R0_SAVED, Run 0's saved config.yaml, once it exists).
 #   chain: scripts/mamba/submit/m4.sh (pf -> fit -> resume [afternotok fit] -> eval [afterany fit,resume])
@@ -12,17 +14,17 @@ MODE=$1
 source "$WT/scripts/mamba/args.sh"; source "$WT/scripts/mamba/lib.sh"
 export PYTHONPATH="$WT/scripts/mamba:$PYTHONPATH"
 unset HEPDIAG_STOP_EPOCHS HEPDIAG_STOP_STEPS
-: "${F3STEM:?F3STEM not set}"; : "${R0_CFG:?R0_CFG not set}"
+: "${F3STEM:?F3STEM not set}"; : "${R0_CFG:?R0_CFG not set}"; : "${M4_CFG:?M4_CFG not set}"
 D=/scratch/tanay/mamba/M4
 MEMEFF=$(grep -o 'memeff=[a-z]*' /scratch/tanay/mamba/cc1d/DECISION 2>/dev/null | cut -d= -f2 || true); MEMEFF=${MEMEFF:-false}
 HE=(--data.hit_eval_train=${F3STEM}_train_eval.h5 --data.hit_eval_val=${F3STEM}_val_eval.h5 --data.hit_eval_test=${F3STEM}_val_eval.h5)
-M4=(--config $EXP/configs/tracking-mamba-split.yaml --trainer.devices=1 --trainer.max_epochs=30 --data.input_dtype=float32 "${HE[@]}"
-    --model.model.init_args.encoder.init_args.use_mem_eff_path=$MEMEFF)
+M4=(--config "$M4_CFG")
+R0=(--config "$R0_CFG")
 RUN=(python "$EXP/run_tracking.py")
 DIAG=(--trainer.callbacks+=mdiag.TrackDiag --trainer.callbacks+=mdiag.MemProbe)
 A1000_CK=/ourdisk/hpc/ouhep/tanay/dont_archive/a1000/epoch=029-val_loss=0.36061.ckpt
 FAIL=0; fail() { echo "CHECK FAIL: $*"; FAIL=1; }
-echo "F3STEM=$F3STEM"; echo "R0_CFG=$R0_CFG"; echo "use_mem_eff_path=$MEMEFF ($(cat /scratch/tanay/mamba/cc1d/DECISION 2>/dev/null || echo 'no Item 1 decision'))"
+echo "F3STEM=$F3STEM"; echo "R0_CFG=$R0_CFG"; echo "M4_CFG=$M4_CFG"; echo "use_mem_eff_path=$MEMEFF ($(cat /scratch/tanay/mamba/cc1d/DECISION 2>/dev/null || echo 'no Item 1 decision'))"
 python -c "import causal_conv1d; print('causal_conv1d', causal_conv1d.__version__)" 2>/dev/null || echo "causal_conv1d not installed"
 
 cfg_checks() {  # $1 = output dir
@@ -39,17 +41,21 @@ for split in ("train", "val"):
     print(f"  {split}: {len(ids)} events, {len(keys)} h5 keys, missing {len(ids - keys)}, prob present {has} -> {'PASS' if ok else 'FAIL'}")
 sys.exit(bad)
 PY
-  echo "== (2) merged config vs the Run 0 config from the handoff (only encoder, name, run paths may differ)"
+  echo "== (2) merged config vs the Run 0 config (only encoder, name, input_dtype [user: fp32] may differ)"
   "${RUN[@]}" fit "${M4[@]}" --trainer.default_root_dir=X "${DIAG[@]}" --print_config > "$OUT/m4.yaml"
-  python "$WT/scripts/mamba/cfgdiff.py" "$R0_CFG" "$OUT/m4.yaml" --allow trainer.default_root_dir,trainer.logger.init_args.offline_directory || fail "config diff vs Run 0"
-  MEMEFF=$MEMEFF python - "$OUT/m4.yaml" <<'PY' || fail "M4 settings"
+  "${RUN[@]}" fit "${R0[@]}" --trainer.default_root_dir=X "${DIAG[@]}" --print_config > "$OUT/r0.yaml"
+  python "$WT/scripts/mamba/cfgdiff.py" "$OUT/r0.yaml" "$OUT/m4.yaml" --allow data.input_dtype || fail "config diff vs Run 0"
+  grep -E "hit_eval_(train|val|test)|hit_filter_threshold" "$OUT/m4.yaml"
+  MEMEFF=$MEMEFF F3STEM=$F3STEM python - "$OUT/m4.yaml" <<'PY' || fail "M4 settings"
 import os, sys, yaml
 c = yaml.safe_load(open(sys.argv[1])); d = c["data"]; e = c["model"]["model"]["init_args"]["encoder"]["init_args"]
 print("  devices", c["trainer"]["devices"], "| max_epochs", c["trainer"]["max_epochs"], "| precision", c["trainer"]["precision"],
       "| input_dtype", d.get("input_dtype"), "| feature_clip", d.get("feature_clip"), "| pT", d.get("particle_min_pt"), "| |eta|", d.get("particle_max_abs_eta"),
       "| thr", d.get("hit_filter_threshold"), "| hit_eval_train", d.get("hit_eval_train"), "| encoder", e.get("bidir_mode"), "mem_eff", e.get("use_mem_eff_path"))
+f3 = os.environ["F3STEM"]
 ok = (str(c["trainer"]["devices"]) == "1" and c["trainer"]["max_epochs"] == 30 and d.get("input_dtype") == "float32" and e.get("bidir_mode") == "split"
-      and e.get("use_mem_eff_path") == (os.environ["MEMEFF"] == "true"))
+      and e.get("use_mem_eff_path") == (os.environ["MEMEFF"] == "true")
+      and (d["hit_eval_train"], d["hit_eval_val"], d["hit_eval_test"]) == (f3 + "_train_eval.h5", f3 + "_val_eval.h5", f3 + "_val_eval.h5"))
 sys.exit(0 if ok else "  M4 settings mismatch")
 PY
 }
@@ -125,7 +131,7 @@ eval)
 cfgdiff)  # CPU: diff against Run 0's real saved config.yaml (R0_SAVED) once it exists; log every difference
   : "${R0_SAVED:?}"; OUT=$D/cfgdiff_$SLURM_JOB_ID; mkdir -p "$OUT"
   "${RUN[@]}" fit "${M4[@]}" --trainer.default_root_dir=X "${DIAG[@]}" --print_config > "$OUT/m4.yaml"
-  python "$WT/scripts/mamba/cfgdiff.py" "$R0_SAVED" "$OUT/m4.yaml" --allow trainer.default_root_dir,trainer.logger.init_args.offline_directory || fail "config diff vs Run 0's saved config"
+  python "$WT/scripts/mamba/cfgdiff.py" "$R0_SAVED" "$OUT/m4.yaml" --allow data.input_dtype,trainer.default_root_dir,trainer.logger.init_args.offline_directory || fail "config diff vs Run 0's saved config (see the BAD lines; the 2 diag callbacks are expected)"
   ;;
 *) echo "usage: m4.sh pf|fit|resume|eval|cfgdiff"; exit 2;;
 esac
