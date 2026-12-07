@@ -211,10 +211,11 @@ class Encoder(nn.Module):
         seq_len = x.shape[-2]
 
         # If value to sort on is provided, use it to sort the tokens
-        # We don't need to use the stable sort assuming that the sort values are unique
+        # Stable sort: the sort values are NOT unique (TrackML val, F3 filter at 0.1: 17,014 duplicate fp32 phi values
+        # in 4.18M hits, every one of the 354 events has ties), and the default sort may order ties differently per run.
         x_sort_idx = None
         if x_sort_value is not None:
-            x_sort_idx = torch.argsort(x_sort_value, dim=-1)
+            x_sort_idx = torch.argsort(x_sort_value, dim=-1, stable=True)
             x = torch.gather(x, dim=-2, index=x_sort_idx.unsqueeze(-1).expand_as(x))
 
             # Also permute the kv mask if we have one
