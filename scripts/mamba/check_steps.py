@@ -30,13 +30,15 @@ if a.cfg:
     lrs = cfg["model"]["lrs_config"]
     T = cfg["trainer"]["max_epochs"] * a.spe
     up = float(lrs["pct_start"]) * T - 1
-    lo, hi = float(lrs["initial"]), float(lrs["max"])
+    lo, hi, end = float(lrs["initial"]), float(lrs["max"]), float(lrs["end"])
 
-    def exp(s):
-        return lo + (hi - lo) * (1 - math.cos(math.pi * min(s / up, 1))) / 2
+    def exp(s):  # torch OneCycleLR (cos): warmup lo -> hi until step `up`, then anneal hi -> end until step T-1
+        if s <= up:
+            return lo + (hi - lo) * (1 - math.cos(math.pi * s / up)) / 2
+        return end + (hi - end) * (1 + math.cos(math.pi * (s - up) / (T - 1 - up))) / 2
 
     bad = sum(abs(float(r["lr"]) - exp(int(r["global_step"]) - 1)) > 1e-3 * exp(int(r["global_step"]) - 1) for r in rows)
-    print(f"  LR check: OneCycle total={T} warmup to step {up:.0f}; {len(rows)} steps, mismatches={bad} -> {'PASS' if bad == 0 else 'FAIL'}")
+    print(f"  LR check: OneCycle total={T} warmup to step {up:.0f}, anneal to {end:g}; {len(rows)} steps, mismatches={bad} -> {'PASS' if bad == 0 else 'FAIL'}")
     ok &= bad == 0
 if a.epochs:
     er = list(csv.DictReader(open(a.epochs)))
