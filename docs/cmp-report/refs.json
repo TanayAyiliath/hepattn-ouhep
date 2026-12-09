@@ -1,0 +1,90 @@
+{
+ "M4": {
+  "desc": "BiMamba2 split (= B encoder), 1 GPU x 30 epochs (42,480 steps), bf16, fp32 inputs, seed 42, F3 h5; commit dc14634; jobs fit 36711324 + resume 36711325 + eval 36711326 (gpu/c1093)",
+  "eff_dm": 0.9151,
+  "fake_dm": 0.0525,
+  "eff_lhc": 0.8921,
+  "fake_lhc": 0.0763,
+  "eff_perfect": 0.8417,
+  "fake_perfect": 0.1285,
+  "dup": 0.0009,
+  "best_epoch": 29,
+  "best_val_loss": 0.83122,
+  "pt_table": {
+   "0.6-0.9": {
+    "n_pre_filter": 297184,
+    "n_post_filter": 292644,
+    "filter_keep": 0.9847,
+    "eff_dm": 0.8711,
+    "eff_lhc": 0.8477,
+    "eff_dm_e2e": 0.8578,
+    "eff_lhc_e2e": 0.8347
+   },
+   "0.9-1.5": {
+    "n_pre_filter": 208954,
+    "n_post_filter": 207493,
+    "filter_keep": 0.993,
+    "eff_dm": 0.9527,
+    "eff_lhc": 0.9298,
+    "eff_dm_e2e": 0.946,
+    "eff_lhc_e2e": 0.9233
+   },
+   "1.5-3": {
+    "n_pre_filter": 99468,
+    "n_post_filter": 98937,
+    "filter_keep": 0.9947,
+    "eff_dm": 0.9619,
+    "eff_lhc": 0.941,
+    "eff_dm_e2e": 0.9567,
+    "eff_lhc_e2e": 0.936
+   },
+   "3-10": {
+    "n_pre_filter": 18021,
+    "n_post_filter": 17886,
+    "filter_keep": 0.9925,
+    "eff_dm": 0.9501,
+    "eff_lhc": 0.9249,
+    "eff_dm_e2e": 0.943,
+    "eff_lhc_e2e": 0.918
+   },
+   ">10": {
+    "n_pre_filter": 1975,
+    "n_post_filter": 1933,
+    "filter_keep": 0.9787,
+    "eff_dm": 0.8376,
+    "eff_lhc": 0.7688,
+    "eff_dm_e2e": 0.8197,
+    "eff_lhc_e2e": 0.7524
+   },
+   "all": {
+    "n_pre_filter": 625602,
+    "n_post_filter": 618893,
+    "filter_keep": 0.9893,
+    "eff_dm": 0.9151,
+    "eff_lhc": 0.8921,
+    "eff_dm_e2e": 0.9053,
+    "eff_lhc_e2e": 0.8826
+   }
+  },
+  "encdec_ms_median": {
+   "encoder": 19.27,
+   "decoder": 10.56,
+   "forward": 30.92
+  }
+ },
+ "a1000": {
+  "desc": "attention window 512, 1 GPU x 30 epochs, Oct-25 ep5 filter (pT > 0.9 cut), fp16 inputs; Oct 2026 (job 35513934); numbers on its own filter hits",
+  "eff_dm": 0.9322,
+  "fake_dm": 0.033,
+  "eff_lhc": 0.9195,
+  "fake_lhc": 0.0461,
+  "dup": 0.0011,
+  "best_epoch": 29,
+  "best_val_loss": 0.36061,
+  "encdec_ms_median_on_F3_hits": {
+   "encoder": 3.36,
+   "decoder": 10.48,
+   "forward": 15.36
+  }
+ }
+}

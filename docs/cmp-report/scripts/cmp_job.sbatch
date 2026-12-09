@@ -1,0 +1,54 @@
+#!/bin/bash
+# Job wrapper for every comparable run (SPEC.md). Pinned code: ~/hepattn-cmp (detached at tag cmp-v1), one env (mamba).
+#   sbatch -J cmpB_s42_fit -t 20:00:00 ~/research-log/cmp/cmp_job.sbatch bash ~/research-log/cmp/run.sh fit B 42
+# Default: 2 GPUs (DDP, one task per GPU). For 1-GPU jobs (eval, timing): --gres=gpu:RTX6000:1 --ntasks=1 --ntasks-per-node=1
+#SBATCH --partition=ouhep_gpu,gpu
+#SBATCH --gres=gpu:RTX6000:2
+#SBATCH --nodes=1
+#SBATCH --ntasks=2
+#SBATCH --ntasks-per-node=2
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=200G
+#SBATCH --output=/ourdisk/hpc/ouhep/tanay/dont_archive/cmp/logs/%x_%j.out
+#SBATCH --error=/ourdisk/hpc/ouhep/tanay/dont_archive/cmp/logs/%x_%j.err
+
+set -euo pipefail
+# CC/CXX are the C/C++ compiler variables (torch inductor/triton). A label exported as CC broke cmpA_s42/cmpC_s42 pf;
+# STATUS labels use CMP_CC. Never let a stray CC/CXX reach a cmp job.
+unset CC CXX
+export PYTHONUNBUFFERED=1
+export WT=$HOME/hepattn-cmp
+export CMPD=$HOME/research-log/cmp
+export CMP=/ourdisk/hpc/ouhep/tanay/dont_archive/cmp
+export TRITON_CACHE_DIR=/scratch/tanay/cmp/triton_$SLURM_JOB_ID
+export TMPDIR=/scratch/tanay/cmp/tmp
+mkdir -p "$TRITON_CACHE_DIR" "$TMPDIR" "$CMP/logs"
+ENV=$(cat /scratch/tanay/mamba/MAMBA_ENV 2>/dev/null || ls -d /scratch/tanay/pixi-envs/hepattn-*/envs/mamba | head -1)
+export PATH="$ENV/bin:$PATH"
+export PYTHONPATH="$CMPD/pyboot:$WT/src:$WT/scripts/mamba"  # pyboot/sitecustomize.py: see there
+# warm the cold Ceph cache on the compute node (never on the login node)
+find "$ENV"/lib/python3.12/site-packages/{torch,nvidia,triton,mamba_ssm,flash_attn} -type f -print0 2>/dev/null | xargs -0 -P 16 -n 50 cat > /dev/null || true
+
+cd "$WT"
+echo "job=$SLURM_JOB_ID name=$SLURM_JOB_NAME partition=$SLURM_JOB_PARTITION node=$(hostname -s) gpus=${CUDA_VISIBLE_DEVICES:-none} date=$(date '+%F %T')"
+echo "env=$ENV"
+echo "code=$WT commit=$(git -C "$WT" rev-parse HEAD) describe=$(git -C "$WT" describe --tags --always) dirty=$(git -C "$WT" status --porcelain --untracked-files=no | wc -l)"
+nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader
+python - <<'PY'
+import os, sys
+import hepattn, torch
+wt = os.path.realpath(os.path.join(os.environ["WT"], "src"))
+print("hepattn from", hepattn.__file__)
+if not os.path.realpath(hepattn.__file__).startswith(wt + os.sep):
+    sys.exit(f"ABORT: hepattn imported from outside {wt}")
+v = {"torch": torch.__version__, "cuda": torch.version.cuda, "cudnn": torch.backends.cudnn.version()}
+for m in ("flash_attn", "mamba_ssm", "causal_conv1d", "lightning"):
+    try:
+        v[m] = __import__(m).__version__
+    except Exception as e:  # causal_conv1d is expected to be absent (Item 1: not installed)
+        v[m] = f"absent ({type(e).__name__})"
+print("versions:", v)
+print("gpus:", [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())])
+PY
+[ "$(git -C "$WT" status --porcelain --untracked-files=no | wc -l)" = 0 ] || { echo "ABORT: $WT has local modifications"; exit 1; }
+"$@"
