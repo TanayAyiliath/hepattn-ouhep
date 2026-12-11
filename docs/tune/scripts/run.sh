@@ -68,11 +68,21 @@ print(json.dumps(l))
 PY
 }
 UNMASK=false; [[ $CELL =~ ^S[34]$ ]] && UNMASK=true
-args_for() {  # $1 extra lrs JSON keys
-  ARGS=(--config "$EXP/configs/tracking-cmp-B.yaml" --seed_everything="$SEED" --name="$RUN"
-        --trainer.default_root_dir="$D" --trainer.logger.init_args.offline_directory="$D"
-        --model.lrs_config="$(lrs_json "${1:-}")"
-        --model.model.init_args.decoder.init_args.unmask_all_false=$UNMASK)
+# The cell's overrides go into a YAML file passed with --config: OSCER's srun wrapper re-splits arguments on whitespace,
+# so an inline JSON dict (--model.lrs_config={"initial": ...}) reached the ranks as "{initial:" (tuneS1_s42 pf 36836385).
+args_for() {  # $1 extra lrs JSON keys ('' for the fit; pf adds total_steps / stop_after_epochs)
+  local tag=fit; [ -n "${1:-}" ] && tag=pf
+  CELLCFG=$D/cell_${tag}_${SLURM_JOB_ID:-local}.yaml
+  python - "$(lrs_json "${1:-}")" "$UNMASK" > "$CELLCFG" <<'PY'
+import json, sys, yaml
+lrs, unmask = json.loads(sys.argv[1]), sys.argv[2] == "true"
+print("# Track S cell overrides (run.sh args_for), merged after tracking-cmp-B.yaml")
+print(yaml.safe_dump({"model": {"lrs_config": lrs, "model": {"init_args": {"decoder": {"init_args": {"unmask_all_false": unmask}}}}}}, sort_keys=False))
+PY
+  ARGS=(--config "$EXP/configs/tracking-cmp-B.yaml" --config "$CELLCFG" --seed_everything="$SEED" --name="$RUN"
+        --trainer.default_root_dir="$D" --trainer.logger.init_args.offline_directory="$D")
+  for x in "${ARGS[@]}"; do [[ $x =~ [[:space:]] ]] && { echo "FATAL: argument with whitespace (srun re-splits): $x"; exit 1; }; done
+  return 0
 }
 SPE=708
 FAIL=0; fail() { echo "CHECK FAIL: $*"; FAIL=1; }
