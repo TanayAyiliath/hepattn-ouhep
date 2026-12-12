@@ -71,3 +71,21 @@ def load_sample_parquet(root, event, min_pt=0.6, max_eta=4.0, min_hits=3, with_c
     m = _select(_hit_coords(f).merge(p, on="particle_id", how="left"), min_pt, max_eta, min_hits)
     m.loc[~m.valid, "particle_id"] = 0
     return m.reset_index(drop=True)
+
+
+def load_sample_full(root, event, min_pt=0.6, max_eta=4.0, min_hits=3, keep_other=0.1, seed=0, volumes=None):
+    """Full detector (pixel + strips) from the OSCER raw hits parquet (mm), truth-emulated filter:
+    all hits of valid particles + a random fraction keep_other of the rest."""
+    root = Path(root)
+    h = pd.read_parquet(root / "raw" / f"event{int(event):09d}-hits.parquet", columns=["hit_id", "x", "y", "z", "volume_id", "particle_id"])
+    if volumes is not None:
+        h = h[h.volume_id.isin(volumes)]
+    for c in "xyz":
+        h[c] = h[c] * 1e-3
+    p = _parts(pd.read_parquet(root / "raw" / f"event{int(event):09d}-parts.parquet"))
+    p["pvz"] = p.pvz * 1e-3
+    m = _select(_hit_coords(h).merge(p, on="particle_id", how="left"), min_pt, max_eta, min_hits)
+    rng = np.random.default_rng(seed)
+    m = m[m.valid | (rng.random(len(m)) < keep_other)].reset_index(drop=True)
+    m.loc[~m.valid, "particle_id"] = 0
+    return m

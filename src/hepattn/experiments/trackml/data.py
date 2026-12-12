@@ -203,7 +203,12 @@ class TrackMLDataset(Dataset):
 
         # Space-filling-curve sort keys requested as input fields (e.g. sfc_band0p5, sfc_band0p5_sh)
         for sfc_name in {f for fields in self.inputs.values() for f in fields if f.startswith("sfc_")}:
-            hits[sfc_name] = sfc_field(sfc_name, torch.from_numpy(hits["eta"].to_numpy()), torch.from_numpy(hits["phi"].to_numpy())).numpy()
+            hits[sfc_name] = sfc_field(
+                sfc_name,
+                torch.from_numpy(hits["eta"].to_numpy()),
+                torch.from_numpy(hits["phi"].to_numpy()),
+                r=torch.from_numpy(hits["r"].to_numpy() * 0.1),  # coords were scaled mm -> mm*0.01, so r*0.1 is metres
+            ).numpy()
         hits["v"] = hits["y"] / (hits["x"] ** 2 + hits["y"] ** 2)
 
         # Add extra particle fields

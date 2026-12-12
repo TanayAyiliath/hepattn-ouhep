@@ -52,6 +52,22 @@ def test_sfc_field_names():
     assert torch.equal(sfc_field("sfc_hilbert7", eta, phi), sfc_key(eta, phi, bits=7).double())
     with pytest.raises(ValueError):
         sfc_field("sfc_peano", eta, phi)
+    r = torch.rand(100)
+    k0 = sfc_field("sfc_band0p5", eta, phi, r=r)
+    kc = sfc_field("sfc_band0p5_cp1", eta, phi, r=r)
+    km = sfc_field("sfc_band0p5_sh_cm0p5", eta, phi, r=r)
+    assert not torch.equal(k0, kc)
+    assert km.shape == (100,)
+
+
+def test_curvature_phi_lines_up_a_helix():
+    """Hits of a q/pT = +1 helix all map to the same phi0 under the matching hypothesis."""
+    from hepattn.utils.sfc import curvature_phi
+
+    r = torch.linspace(0.03, 1.0, 10, dtype=torch.float64)
+    phi0, qopt = 0.3, 1.0
+    phi = phi0 - torch.asin(0.15 * 2.0 * r * qopt)
+    torch.testing.assert_close(curvature_phi(phi, r, qopt), torch.full_like(r, phi0))
 
 
 HAS_GPU = torch.cuda.is_available()
