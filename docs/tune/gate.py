@@ -22,6 +22,8 @@ CELLS = {  # cell -> (LR multiplier, unmask_all_false, pct_start factor)
     "S4": (2, True, 1.0),
     "S5": (1, False, 0.5),
     "S6": (8, False, 1.0),  # T 2026-12-11
+    "T1": (4, False, 1.0),  # round 2 (T 2026-12-12): S2 peak, initial = end = peak / 5
+    "T2": (4, False, 1.0),  # round 2: S2 initial/peak, linear warm-up + hold + ReduceLROnPlateau
 }
 ALLOW_ANY = (
     "name",
@@ -60,9 +62,13 @@ want = {
     LR + "stop_after_epochs": 10,
     UNMASK: unmask,
 }
+if cell == "T1":
+    want[LR + "initial"] = want[LR + "end"] = fb[LR + "max"] * mult / 5
+if cell == "T2":
+    want.update({LR + "schedule": "warmup_plateau", LR + "plateau_factor": 0.5, LR + "plateau_patience": 2, LR + "plateau_min_lr": 1e-6})
 bad, lines = [], []
 for k, v in want.items():
-    ok = abs(float(g(fr, k)) - v) <= 1e-12 * abs(v) if isinstance(v, float) else g(fr, k) == v
+    ok = abs(float(g(fr, k)) - v) <= 1e-12 * abs(v) if isinstance(v, float) and not isinstance(g(fr, k), str) else g(fr, k) == v
     lines.append(f"    {'ok ' if ok else 'BAD'} {k}: run {g(fr, k)!r} want {v!r} (cmpB {g(fb, k)!r})")
     if not ok:
         bad.append(k)

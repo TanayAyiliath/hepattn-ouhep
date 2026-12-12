@@ -1,5 +1,5 @@
 #!/bin/bash
-# Track S run (tune SPEC.md): run.sh gate|pffit|resume|eval <S1..S5> <seed>   (v2, 2026-12-10: T's overhead cuts)
+# Track S run (tune SPEC.md): run.sh gate|pffit|resume|eval <S1..S6|T1|T2> <seed>   (v2, 2026-12-10: T's overhead cuts)
 #   gate   : CPU, run by submit_run.sh on the login node BEFORE sbatch: resolved fit config -> gate.py vs cmpB_s<seed>
 #            -> full-schedule LR check; writes <run>/GATE_OK (sha256 of the resolved config + code tree).
 #   pffit  : ONE GPU allocation: asserts unit tests passed for this code tree (UNITTEST/<commit>.ok) and that the
@@ -61,12 +61,16 @@ lrs_json() {  # $1 extra JSON keys (e.g. '"total_steps": 21240')
   python - "$CELL" "$REFCFG" "$1" <<'PY'
 import json, sys, yaml
 cell, ref, extra = sys.argv[1], sys.argv[2], sys.argv[3]
-mult, pfac = {"S1": (2, 1), "S2": (4, 1), "S3": (1, 1), "S4": (2, 1), "S5": (1, 0.5), "S6": (8, 1)}[cell]
+mult, pfac = {"S1": (2, 1), "S2": (4, 1), "S3": (1, 1), "S4": (2, 1), "S5": (1, 0.5), "S6": (8, 1), "T1": (4, 1), "T2": (4, 1)}[cell]
 l = dict(yaml.safe_load(open(ref))["model"]["lrs_config"])
 for k in ("initial", "max", "end"):
     l[k] = float(l[k]) * mult
 l["pct_start"] = float(l["pct_start"]) * pfac
 l["stop_after_epochs"] = 10
+if cell == "T1":  # round 2: S2 peak, start = final = peak / 5 (the paper's ratio), OneCycle shape otherwise unchanged
+    l["initial"] = l["end"] = l["max"] / 5
+if cell == "T2":  # round 2: linear warm-up over the same 2% of steps, hold the peak, ReduceLROnPlateau on val/loss
+    l.update({"schedule": "warmup_plateau", "plateau_factor": 0.5, "plateau_patience": 2, "plateau_min_lr": 1e-6})
 if extra:
     l.update(json.loads("{" + extra + "}"))
 print(json.dumps(l))
@@ -95,7 +99,11 @@ node() { hostname -s; }
 tree_id() { git -C "$WT" rev-parse "${1:-HEAD}:src" "${1:-HEAD}:tests" "${1:-HEAD}:scripts" | sha256sum | cut -c1-16; }  # code that runs
 status() { echo "$(date '+%F %H:%M') | ${SLURM_JOB_ID:-} | $RUN | $MODE | $* | node $(node)" >> "$CMPD/STATUS.md"; }
 ts() { echo "[$(date '+%F %T')] STAGE $*"; }
-[[ $CELL =~ ^S[1-6]$ ]] || { echo "cell must be S1..S6"; exit 2; }
+[[ $CELL =~ ^(S[1-6]|T[12])$ ]] || { echo "cell must be S1..S6, T1, T2"; exit 2; }
+# Standing rule (T 2026-12-12): every fit/eval config is saved before submission to configs/<run>.yaml (fit) and
+# configs/<run>_eval.yaml (eval), sha256 recorded in STATUS.md; the job aborts if what it resolves differs.
+SAVED=$CMPD/configs/$RUN.yaml SAVED_EVAL=$CMPD/configs/${RUN}_eval.yaml
+sha() { sha256sum < "$1" | cut -c1-64; }
 [ -s "$REFCFG" ] && [ -s "$REFSTEPS" ] || { echo "FATAL: no cmpB_s$SEED reference ($REFCFG, $REFSTEPS)"; exit 1; }
 
 gate() {  # $1 out dir: the fit's resolved config -> gate.py vs cmpB_s<seed> -> full-schedule LR check
@@ -120,6 +128,12 @@ gate)
   if [ $FAIL = 0 ]; then
     echo "$(sha256sum < "$O/merged_fit_gate.yaml" | cut -c1-64) $(tree_id) $O $(date '+%F %T')" > "$D/GATE_OK"
     echo "gate + LR check PASS in $(( $(date +%s) - T0 )) s -> $D/GATE_OK"
+    if [[ $CELL =~ ^T ]]; then  # standing rule: save fit + eval configs, record hashes
+      mkdir -p "$CMPD/configs"; cp "$O/merged_fit_gate.yaml" "$SAVED"
+      "${PY[@]}" test --config "$SAVED" --trainer.devices=1 --print_config > "$SAVED_EVAL"
+      echo "$(date '+%F %H:%M') | - | $RUN | config saved: configs/$RUN.yaml sha256 $(sha "$SAVED"); configs/${RUN}_eval.yaml sha256 $(sha "$SAVED_EVAL") | login | gate PASS" >> "$CMPD/STATUS.md"
+      echo "saved configs: $SAVED $(sha "$SAVED") ; $SAVED_EVAL $(sha "$SAVED_EVAL")"
+    fi
   else rm -f "$D/GATE_OK"; fi
   ;;
 pffit)
@@ -137,6 +151,11 @@ pffit)
   [ "$(sha256sum < "$D/merged_fit.yaml" | cut -c1-64)" = "$gsha" ] && [ "$(tree_id)" = "$gtree" ] \
     || { touch "$D/PF_FAILED"; status "pffit ABORT: resolved config or code tree differs from the gated one"; echo "FATAL: config/tree != GATE_OK"; exit 1; }
   echo "config gate: resolved config identical to the gated one ($gsha)"
+  if [[ $CELL =~ ^T ]]; then
+    [ -s "$SAVED" ] && [ "$(sha "$D/merged_fit.yaml")" = "$(sha "$SAVED")" ] \
+      || { touch "$D/PF_FAILED"; status "pffit ABORT: resolved config != saved configs/$RUN.yaml"; echo "FATAL: config != $SAVED"; exit 1; }
+    echo "saved config: resolved config identical to $SAVED ($(sha "$SAVED"))"
+  fi
   # --- pre-flight: 20 steps, 5 val batches, real schedule (total_steps 21240), stop key exercised (max_epochs 2, stop after 1)
   O=$D/pf_$SLURM_JOB_ID; mkdir -p "$O"; gpu_mem_log "$O/gpumem.csv"
   args_for '"total_steps": 21240, "stop_after_epochs": 1'
@@ -164,7 +183,7 @@ pffit)
   echo "$(( $(date +%s) - T0 )) s fit job $SLURM_JOB_ID node $(node) exit $rc" > "$D/WALL_fit"
   [ $rc = 124 ] && hang_log "$HEPDIAG_OUT" fit
   python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" || fail "finite check"
-  python "$CMPD/sched_check.py" "$CELL" "$D/merged_fit.yaml" "$REFSTEPS" --steps "$HEPDIAG_OUT/steps.csv" || fail "LR check"
+  python "$CMPD/sched_check.py" "$CELL" "$D/merged_fit.yaml" "$REFSTEPS" --steps "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" || fail "LR check"
   if [ $rc = 0 ] && [ $FAIL = 0 ]; then touch "$D/FIT_DONE"; status "fit done"; else status "fit FAILED rc=$rc (resume slots next)"; fi
   [ $rc = 0 ] || exit $rc
   ;;
@@ -204,7 +223,7 @@ fit)
   echo "$(( $(date +%s) - T0 )) s fit job $SLURM_JOB_ID node $(node) exit $rc" > "$D/WALL_fit"
   [ $rc = 124 ] && hang_log "$HEPDIAG_OUT" fit
   python "$WT/scripts/mamba/check_steps.py" "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" || fail "finite check"
-  python "$CMPD/sched_check.py" "$CELL" "$D/merged_fit.yaml" "$REFSTEPS" --steps "$HEPDIAG_OUT/steps.csv" || fail "LR check"
+  python "$CMPD/sched_check.py" "$CELL" "$D/merged_fit.yaml" "$REFSTEPS" --steps "$HEPDIAG_OUT/steps.csv" --epochs "$HEPDIAG_OUT/epochs.csv" || fail "LR check"
   if [ $rc = 0 ] && [ $FAIL = 0 ]; then touch "$D/FIT_DONE"; status "fit done"; else status "fit FAILED rc=$rc (resume chain next)"; fi
   [ $rc = 0 ] || exit $rc
   ;;
@@ -233,6 +252,12 @@ eval)
   [ -n "$CK" ] || CK=$(ls -t "$D"/*/ckpts/last.ckpt | head -1)
   python -c "import torch,sys; c=torch.load(sys.argv[1],map_location='cpu',weights_only=False); print('eval ckpt epoch',c['epoch'],'step',c['global_step']); sys.exit(c['epoch']!=9)" "$CK" || { status "eval FAILED: ckpt is not epoch 9"; exit 1; }
   RD=$(dirname "$(dirname "$CK")"); CFG=$RD/config.yaml
+  if [[ $CELL =~ ^T ]]; then  # standing rule: run the saved eval config, after checking it resolves identically
+    [ -s "$SAVED_EVAL" ] || { status "eval ABORT: no $SAVED_EVAL"; exit 1; }
+    "${PY[@]}" test --config "$SAVED_EVAL" --print_config > "$D/merged_eval.yaml"
+    [ "$(sha "$D/merged_eval.yaml")" = "$(sha "$SAVED_EVAL")" ] || { status "eval ABORT: resolved eval config != saved"; echo "FATAL: eval config != $SAVED_EVAL"; exit 1; }
+    echo "eval config identical to $SAVED_EVAL ($(sha "$SAVED_EVAL"))"; CFG=$SAVED_EVAL
+  fi
   OUTH5=$D/eval_ep10_val.h5; [ -e "$OUTH5" ] && { echo "FATAL: $OUTH5 exists"; exit 1; }
   F3=/ourdisk/hpc/ouhep/tanay/dont_archive/F3/epoch=050-val_loss=0.10989
   # the saved config carries the diag callbacks; mdiag.TrackDiag needs HEPDIAG_OUT at construction (all 15 evals failed on

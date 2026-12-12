@@ -206,3 +206,14 @@
 2026-12-11 21:40 | 36855373 | tuneS6_s42 | eval | eval started | node c1089
 2026-12-11 21:55 | 36855373 | tuneS6_s42 | eval | eval done: eff_dm=0.7299 | node c1089
 2026-12-11 21:56 | 36855370-86 | S6 x3 | all done. s42: 2 watchdog kills during slow validation (ep1 val c1093, ep3 val c1091; different nodes, no exclude), r2 finished; val loss spikes to 2.4e2..6.9e8 at ep2,4-6 then 4.05; s2 val spikes ep2 8.7, ep7 8.5; s3 clean. evals done | - | PHASE1_REPORT
+2026-12-11 21:57 | - | phase 1 | PHASE1_REPORT.md written; committed 92a7f14 on mamba-tune (push failed: no PAT) | - | data prep chain still running; then wait for T
+2026-12-11 23:19 | 36864459-63 | data prep | T phase 2-A: partitions normal,32gb_20core, 1 h, 16 cpu / 16 GB (prep.py peak RSS 0.28 GB/process x16); prep3/4/5 parallel afterok prep2; splitext afterok 3,4,5 | - | est start prep2 per squeue
+2026-12-11 23:22 | 36869362 | tune_unittest | submitted for commit 885f997 (round 2 code) | - | T1/T2 pffit afterok
+2026-12-11 23:29 | - | tuneT1_s42 | config saved: configs/tuneT1_s42.yaml sha256 eee2a0a1db2e9051605175ff602539dcaf7e51cb3fb9a1bb11c7b5c286ca4ef9; configs/tuneT1_s42_eval.yaml sha256 a1035f7ae042e63ec3e7ab4392d4b6ef8465d2ba62e63bfe9f0ec8dfc0e912c5 | login | gate PASS
+2026-12-11 23:29 | 36869962,36869963,36869964,36869965 | tuneT1_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:29 | - | pix06_pf | config saved: configs/pix06_pf.yaml sha256 a07c590164bc67c407faed9e552f1f5a01d9b06129051825d9e8f1c906a421a1 | login | pre-flight next
+2026-12-11 23:29 | 36869967 | pix06_pf | submitted (1 GPU, 20 steps; memory + s/step at Pix0.6) | - | -
+2026-12-11 23:29 | - | tuneT2_s42 | config saved: configs/tuneT2_s42.yaml sha256 08e70e9526b81b8fce2ae5214780918755879648bb91be6df66ed080121baeef; configs/tuneT2_s42_eval.yaml sha256 91e02f06bad139413e9f0de2f9d5fdcba9703a33853e946a7e3cb707c9c5fcc1 | login | gate PASS
+2026-12-11 23:29 | 36869969,36869970,36869971,36869972 | tuneT2_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:30 | - | tuneT1_s2 | config saved: configs/tuneT1_s2.yaml sha256 8c7e5ff07948437a39b4e19516b392c2277613ac9544c4676c1846db2fa538fd; configs/tuneT1_s2_eval.yaml sha256 d050b20c1bcb7f65fdb9c6e0d94051f886b414622c1fec2340a460fb5f74631f | login | gate PASS
+2026-12-11 23:30 | 36869973,36869974,36869975,36869976 | tuneT1_s2 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit

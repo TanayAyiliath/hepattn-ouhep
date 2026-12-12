@@ -100,3 +100,22 @@ S_SUMMARY.md + Track N items 6-11 done -> PHASE1_REPORT.md, commit, wait for T. 
 - S6 = LR x8 (initial/max/end), unmask_all_false false, pct_start as cmpB; seeds 42/2/3; same 10-epoch protocol; one lane each (3 concurrent).
 - Scripts: S6 added to run.sh (lrs_json), gate.py, sched_check.py, s_summary.py. Nothing else changed.
 - Eval fix (same day): run.sh eval and f4_run.sh eval export HEPDIAG_OUT (all 15 first evals failed without it).
+
+## Standing rules (T, 2026-12-12)
+1. Saved configs: before every fit or eval, the fully resolved config (after all overrides) is saved to
+   ~/research-log/tune/configs/<run>.yaml (fit) and configs/<run>_eval.yaml (eval), sha256 recorded in STATUS.md.
+   The job aborts if the config it resolves at start differs from the saved one. Nothing is submitted without a saved config.
+   Implementation: run.sh gate (login node) writes both files + STATUS line; pffit compares merged_fit.yaml with
+   configs/<run>.yaml; eval re-resolves configs/<run>_eval.yaml and runs it. (Round 2 cells T*; phase-1 S* runs predate the rule.)
+2. Obsidian notes: one per run and one per cell summary in ~/research-log/tune/obsidian/ (T's vault format: file
+   YYYY-MM-DD_<run>.md, frontmatter tags [ouhep, type/run, exp/tune-<cell>, stage/..., model/mamba2-split, branch/mamba-tune,
+   gpu/N, order/phi, run/<run>], date, runs, branch, status; body: one-line summary, settings table, results, anything
+   unusual, full resolved config in a collapsed yaml block). ~/research-log/tune/obsidian.tgz kept up to date.
+
+## Phase 2 (T, 2026-12-12)
+- A: data prep de-serialised (train_2 first, then 3/4/5 in parallel, then split extension); partitions normal,32gb_20core; 1 h, 16 cpu, 16 GB.
+- C: round 2 = T1 (S2 peak, start = final = peak/5), T2 (linear warm-up 2%, hold, ReduceLROnPlateau 0.5/2/1e-6);
+  T3/T4 skipped: gradient clipping is already on (gradient_clip_val 0.1, algorithm norm) in cmpB, Track S and the paper.
+  Code commit 885f997 (wrapper warmup_plateau; tunediag grad-norm rows). Lion beta1 in T2: 0.95 -> 0.85 over the
+  warm-up (as OneCycle), then held at 0.85.
+- D: tracking-mamba-pix06.yaml written and gated, pre-flight only; fit waits for extended data + F4 retrain + round-2 choice.
