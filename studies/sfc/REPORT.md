@@ -11,7 +11,7 @@ Branch: `TanayAyiliath/hepattn-ouhep` `sfc-ordering` (commits 64af92f, b1b720f, 
 2. **Pixel only (our current setup, 49 real F3-filtered val events, ~12k hits).** The two-band ordering keeps 99.3% of tracks connected with a window of 32. Phi sort needs a window of about 200 for 99% (hepattn uses 512). That is a 6-16x smaller window for the same connectivity.
 3. **Full detector (pixel + strips, ~39k hits, truth-emulated filter).** This confirms the professor's point. With phi sort and a window of 512, only 55% of tracks are connected, and 41% at pT 0.6-1 GeV. Two bands reach 99.3% at 512. Adding two curvature-corrected orders (q/pT = ±1/GeV) reaches 98.6% at a window of 64.
 4. **What limits it in the pixels is the vertex z0 spread, not curvature.** Hit eta is smeared (median 0.02, q90 0.1), and the shifted second band absorbs that.
-5. **No trained-model result yet.** My CPU training probes were not sensitive enough. The real test is GPU runs with hepattn, and the prompt is ready.
+5. **No real trained-model result yet.** In a CPU probe, attention at window 32 learns slightly with band order (error 0.382 vs 0.399 for phi, 0.406 baseline, 0.07 with the truth order). That is weak but consistent. The real test is GPU runs with hepattn, and the prompt is ready.
 6. **Learned ordering is not needed now.** The headroom is about 1% in the pixels, and my first regressor did not train. The curvature hypotheses are a cheap physics alternative for the strips.
 
 ## 1. Question and method
@@ -60,6 +60,14 @@ Curvature correction maps each hit's phi to the origin for an assumed q/pT: `phi
 ## 4. What did not work
 - **Clustering probe** (small CPU metric-learning tracker with DBSCAN, eff ~0.5). A model with no context at all scored the same (0.497) as the windowed ones (0.47-0.53). The probe can't see the ordering, so I stopped that grid after 6 runs.
 - **q/pT regression probe.** It did not learn (charge accuracy 0.506), probably because of the small pixel lever arm and the raw features. Stopped.
+- **Track-eta regression probe (the only one that responds to ordering).** Each hit predicts (track eta - hit eta). A single hit can't do this because it doesn't know its vertex z0, but two hits of the same track can. The probe is learnable: with the truth order, error falls from 0.41 (predicting 0) to 0.045 with a conv and 0.07 with attention at window 32. With realistic orders, the tiny CPU models barely learn:
+
+  | model, window 32 | 25-40 epochs | 120 epochs |
+  |---|---|---|
+  | attention, phi | 0.406 | 0.399 |
+  | attention, band pair | 0.390-0.397 | 0.382 |
+
+  Phi at windows 128 and 512, and the conv and SSM mixers with any realistic order, all stayed at 0.406. So the band pair is consistently a little better than phi, but the effect is far from the oracle. The hard part is picking which hits in the window belong to the same track, and that needs a real model and GPU training. Treat this as weak support only. Several runs were cut short by container restarts.
 - **Learned eta key** (a small net regressing track eta to remove the z0 smear). It did not converge (median error 0.32 vs 0.02 for the raw hit eta). There is little headroom anyway: the band pair is already 98.6-99.3% vs the oracle's 100%.
 - **geta** (the cluster-shape eta feature) is not a usable track-eta estimate (median error 0.37).
 

@@ -39,8 +39,13 @@ def order_key(df, name):
         return np.random.default_rng(0).random(len(df))
     if name.startswith("band"):  # bandW or bandW_sh  (half-band shift)
         w = float(name[4:].split("_")[0])
-        sh = 0.5 * w if name.endswith("_sh") else 0.0
-        return key_band(df, w, eta=df.eta.to_numpy() + sh)
+        if name.endswith("_sh"):  # half-band eta shift + phi rotated by pi (as hepattn.utils.sfc)
+            phi = np.remainder(df.phi.to_numpy() + 2 * math.pi, 2 * math.pi) - math.pi
+            return key_band(df, w, eta=df.eta.to_numpy() + 0.5 * w, phi=phi)
+        return key_band(df, w)
+    if name == "oracle":  # upper bound: truth-grouped order (neighbours are same-track hits)
+        from metrics import key_oracle
+        return key_oracle(df)
     if name.startswith("hilbert"):
         return key_sfc(df, curve="hilbert", bits=7)
     raise ValueError(name)
@@ -63,8 +68,12 @@ def augment(ev, rng):
     c, s = math.cos(a), math.sin(a)
     ev["x"], ev["y"] = c * ev.x - s * ev.y, s * ev.x + c * ev.y
     ev["phi"] = np.arctan2(ev.y, ev.x)
-    if rng.random() < 0.5:
+    if "pphi" in ev:
+        ev["pphi"] = np.remainder(ev.pphi + a + math.pi, 2 * math.pi) - math.pi
+    if rng.random() < 0.5:  # z flip: flip truth too (bug fix 12-12: peta/pvz were not flipped)
         ev["z"], ev["eta"] = -ev.z, -ev.eta
+        if "peta" in ev:
+            ev["peta"], ev["pvz"] = -ev.peta, -ev.pvz
     return ev
 
 
@@ -115,6 +124,21 @@ class BiDiagRecurrence(nn.Module):
         return self.o(y)
 
 
+class SeqConv(nn.Module):
+    """Depthwise conv over the serialised sequence (like Mamba's short conv1d), kernel k, cyclic."""
+
+    def __init__(self, d, k=9):
+        super().__init__()
+        self.k = k
+        self.dw = nn.Conv1d(d, d, k, groups=d)
+        self.pw = nn.Sequential(nn.Linear(d, 2 * d), nn.GELU(), nn.Linear(2 * d, d))
+
+    def forward(self, x):  # (n, d)
+        h = x.T.unsqueeze(0)
+        h = F.pad(h, (self.k // 2, self.k // 2), mode="circular")
+        return self.pw(self.dw(h)[0].T)
+
+
 class Net(nn.Module):
     def __init__(self, n_orders, mixer="attn", d=64, layers=4, block=128, out=12):
         super().__init__()
@@ -122,6 +146,8 @@ class Net(nn.Module):
         self.n_orders = n_orders
         if mixer == "attn":
             self.mix = nn.ModuleList(BlockAttn(d, 4, block, shift=(i % 2 == 1)) for i in range(layers))
+        elif mixer == "conv":
+            self.mix = nn.ModuleList(SeqConv(d) for _ in range(layers))
         elif mixer == "ssm":
             self.mix = nn.ModuleList(BiDiagRecurrence(d) for _ in range(layers))
         else:  # "none": per-hit MLP only
@@ -206,6 +232,7 @@ def main():
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n_train", type=int, default=36)
+    ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--tag", default="")
     ap.add_argument("--task", default="cluster", help="cluster (metric learning + DBSCAN) or qpt (per-hit q/pT regression)")
     a = ap.parse_args()
@@ -216,7 +243,7 @@ def main():
     evs = {i: load_sample_parquet(ROOT, i) for i in ids}
     tr_ids, te_ids = ids[: a.n_train], ids[-9:]
     test = [prepare(evs[i], orders) for i in te_ids]
-    if a.task == "qpt":
+    if a.task in TARGETS:
         return run_qpt(a, orders, evs, tr_ids, te_ids, rng)
     net = Net(len(orders), a.mixer, layers=a.layers, block=a.block)
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
@@ -266,13 +293,25 @@ def qpt_target(ev):
     return torch.from_numpy(y), torch.from_numpy(v)
 
 
+def deta_target(ev):
+    """(track eta - hit eta) x 10. A single hit cannot know its vertex z0, so it cannot remove the
+    z0 smear of its eta (median 0.02, q90 0.1); seeing >= 1 other hit of the track (a line in r-z)
+    can. Error after training measures how well the encoder gathers same-track context."""
+    v = (ev.particle_id != 0).to_numpy()
+    y = np.where(v, (ev.peta.fillna(0) - ev.eta) * 10, 0).astype(np.float32)
+    return torch.from_numpy(y), torch.from_numpy(v)
+
+
+TARGETS = {"qpt": qpt_target, "deta": deta_target}
+
+
 def run_qpt(a, orders, evs, tr_ids, te_ids, rng):
     """Probe: a single hit cannot know its track's curvature; the encoder must gather the other
     hits of the track inside its window/recurrence. Lower error = better context = better order."""
     net = Net(len(orders), a.mixer, layers=a.layers, block=a.block, out=1)
     net.head = nn.Linear(64, 1)
-    opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=a.epochs * len(tr_ids))
+    opt = torch.optim.AdamW(net.parameters(), a.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, total_steps=a.epochs * len(tr_ids))
 
     def predict(b):
         h = net.emb(b["x"])
@@ -292,7 +331,7 @@ def run_qpt(a, orders, evs, tr_ids, te_ids, rng):
     test = []
     for i in te_ids:
         b = prepare(evs[i], orders)
-        b["y"], b["v"] = qpt_target(evs[i])
+        b["y"], b["v"] = TARGETS[a.task](evs[i])
         test.append(b)
     hist = []
     for ep in range(a.epochs):
@@ -301,7 +340,7 @@ def run_qpt(a, orders, evs, tr_ids, te_ids, rng):
         for i in rng.permutation(tr_ids):
             ev = augment(evs[i], rng)
             b = prepare(ev, orders)
-            y, v = qpt_target(ev)
+            y, v = TARGETS[a.task](ev)
             loss = F.smooth_l1_loss(predict(b)[v], y[v], beta=0.1)
             opt.zero_grad()
             loss.backward()
@@ -325,12 +364,12 @@ def run_qpt(a, orders, evs, tr_ids, te_ids, rng):
     err, pts, sgn = np.concatenate(err), np.concatenate(pts), np.concatenate(sgn)
     bins = pd.cut(pts, [0.6, 1, 2, 4, 1e9])
     by = pd.DataFrame({"e": err, "s": sgn, "b": bins}).groupby("b", observed=False)
-    out = {"task": "qpt", "order": a.order, "block": a.block, "mixer": a.mixer, "layers": a.layers, "seed": a.seed, "epochs": a.epochs,
+    out = {"task": a.task, "order": a.order, "block": a.block, "mixer": a.mixer, "layers": a.layers, "seed": a.seed, "epochs": a.epochs,
            "val_loss": hist[-1][2], "qpt_MAE": float(err.mean()), "qpt_medAE": float(np.median(err)), "charge_acc": float(sgn.mean()),
            "MAE_by_pt[0.6,1,2,4,inf]": by.e.mean().round(4).tolist(), "chargeacc_by_pt": by.s.mean().round(3).tolist(),
            "time_s": time.time() - t0, "hist": hist}
     print(json.dumps({k: v for k, v in out.items() if k != "hist"}))
-    with open("results_qpt.jsonl", "a") as f:
+    with open(f"results_{a.task}.jsonl", "a") as f:
         f.write(json.dumps(out) + "\n")
 
 
