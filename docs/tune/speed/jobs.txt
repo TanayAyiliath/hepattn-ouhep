@@ -1,0 +1,17 @@
+a100_2g 36870900
+h100_2g 36870901
+l40s_2g 36870902
+ada_2g 36870903
+rtx_prof 36870904
+rtx_adapt 36870905
+rtx_lap 36870906
+rtx_par 36870907
+pix_serial 36871286
+pix_paper 36871287
+pix_lap 36871288
+pix_thread 36871289
+l40s_2g 36871472 (resubmit)
+pix_serial 36871769 (resubmit)
+pix_paper 36871770 (resubmit)
+pix_lap 36871771 (resubmit)
+pix_thread 36871772 (resubmit)

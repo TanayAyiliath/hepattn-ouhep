@@ -1,0 +1,1 @@
+- A100 (sm_80): not tested. 2026-12-12: c860 reserved (milatmp, until 2026-12-16), c859 stuck completing, c849-851/c928 fully used; pre-flight 36870900 cancelled (T).

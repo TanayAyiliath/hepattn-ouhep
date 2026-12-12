@@ -217,3 +217,50 @@
 2026-12-11 23:29 | 36869969,36869970,36869971,36869972 | tuneT2_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
 2026-12-11 23:30 | - | tuneT1_s2 | config saved: configs/tuneT1_s2.yaml sha256 8c7e5ff07948437a39b4e19516b392c2277613ac9544c4676c1846db2fa538fd; configs/tuneT1_s2_eval.yaml sha256 d050b20c1bcb7f65fdb9c6e0d94051f886b414622c1fec2340a460fb5f74631f | login | gate PASS
 2026-12-11 23:30 | 36869973,36869974,36869975,36869976 | tuneT1_s2 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:31 | - | tuneT2_s2 | config saved: configs/tuneT2_s2.yaml sha256 dcc8d03e75dd0f7053ba70c1a4476206358dac1b7af4332ec6b6ac928f199ced; configs/tuneT2_s2_eval.yaml sha256 fe9ec3cc77b5227b96d6fed40a701f117d4a52e7edd9309acb85a229a5dbecb0 | login | gate PASS
+2026-12-11 23:31 | 36869978,36869979,36869980,36869981 | tuneT2_s2 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after 36869962:36869963:36869964); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:32 | - | tuneT1_s3 | config saved: configs/tuneT1_s3.yaml sha256 3c438f0e7defac71b7dbc461db78a2b54fea8838704dda77b24a6cc04b72549f; configs/tuneT1_s3_eval.yaml sha256 f7612b209d3951d5e4b853d19fdbd35c27bfb8d742b74bca22216d350095865d | login | gate PASS
+2026-12-11 23:32 | 36869982,36869983,36869984,36869985 | tuneT1_s3 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after 36869969:36869970:36869971); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:32 | - | tuneT2_s3 | config saved: configs/tuneT2_s3.yaml sha256 2b3bd0ac68b7cc411d3655e3550b3fe261ae698da7167421c64daee4ad8459a5; configs/tuneT2_s3_eval.yaml sha256 a8c075047fc46d675dd8af72b82ffef28bfa6a73d29a02d28e8d434b139cc085 | login | gate PASS
+2026-12-11 23:32 | 36869988,36869989,36869990,36869991 | tuneT2_s3 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after 36869973:36869974:36869975); squeue sees 4/4 | - | next: pffit
+2026-12-11 23:32 | 36869962..91 | round 2 (T1,T2 x 42/2/3) | all 6 chains submitted, gates PASS, 6 configs saved (sha in STATUS) | - | 3 lanes
+2026-12-12 00:02 | - | hwpf_a100_2g | config saved: configs/hwpf_a100_2g.yaml sha256 b3e98ebe92fded4688b78c708a198b72ea0cdbda710ea77b7d287b36a1b3b6b3 (pf, 2 GPU) | login | -
+2026-12-12 00:03 | - | hwpf_h100_2g | config saved: configs/hwpf_h100_2g.yaml sha256 4f7a6baf85258be086774339d0d566303af433e7cbd8b6acc8d4e089cbde2889 (pf, 2 GPU) | login | -
+2026-12-12 00:03 | - | hwpf_l40s_2g | config saved: configs/hwpf_l40s_2g.yaml sha256 53350534eadb4578ae0e47d7e3e79dcfb897df72ada6b4b89b66b67add982712 (pf, 2 GPU) | login | -
+2026-12-12 00:03 | - | hwpf_ada_2g | config saved: configs/hwpf_ada_2g.yaml sha256 db9999cbdd1c57cea88e03b44a7f4c4e547f805b062603b3ec744d49d9fc0717 (pf, 2 GPU) | login | -
+2026-12-12 00:04 | - | hwpf_rtx_prof | config saved: configs/hwpf_rtx_prof.yaml sha256 55c9ab16a46d80badb63db1fc20493f7db916158415d334f84f9e32c1196dc78 (prof, 2 GPU) | login | -
+2026-12-12 00:04 | - | hwpf_rtx_adapt | config saved: configs/hwpf_rtx_adapt.yaml sha256 596a767edeef2e0923d157e0f9c74394847f0a04311eb6410977f21991b4213b (pf_adaptive, 2 GPU) | login | -
+2026-12-12 00:04 | - | hwpf_rtx_lap | config saved: configs/hwpf_rtx_lap.yaml sha256 dd0f040bec21d921fe5858047caaa5b2bda814bd512864d91f9c57db440d42d2 (pf_lap, 2 GPU) | login | -
+2026-12-12 00:04 | - | hwpf_rtx_par | config saved: configs/hwpf_rtx_par.yaml sha256 4e7eab3e9b116ca1e419ccd123f8d8c7585d077881acaccfafbd09cced45d740 (pf_parallel, 2 GPU) | login | -
+2026-12-12 00:05 | 36869967 | pix06_pf | PASS 35 min, c1089: 22.7k hits/event (F4@0.07), peak 12.8 GB, loss 991 -> 147 finite, but 61 s/step (1 GPU, 4000 queries) | c1089 | -> SPEEDUP item 4
+2026-12-12 00:34 | 36869969,36869973,36869962,36869990,36869989,36869988,36869984,36869983,36869982,36869980,36869979,36869978,36869975,36869974,36869971,36869970,36869964,36869963,36869991,36869985,36869981,36869976,36869972,36869965 | round 2 T1/T2 | HELD (scontrol hold, T: before round 2, SPEEDUP first) | - | release after T reads SPEEDUP.md
+2026-12-12 00:40 | - | pixpf_serial | config saved: configs/pixpf_serial.yaml sha256 83d235ddc6e5ff22a133dd95ccd941b1dfe634235305a6be77757a75eb24bf46 | login | -
+2026-12-12 00:41 | - | pixpf_paper | config saved: configs/pixpf_paper.yaml sha256 8135caf907f14bd6fb9f5ec66bab4c6b22eeb1957d35ece955cce0159ce506ad | login | -
+2026-12-12 00:41 | - | pixpf_lap | config saved: configs/pixpf_lap.yaml sha256 fcb07927946f213486bef0dca7e7e3157c2b2ae7d3ac7860aa90a038aa871d12 | login | -
+2026-12-12 00:41 | - | pixpf_thread | config saved: configs/pixpf_thread.yaml sha256 3b6b9bc6de7fbb419df0c6d7211d5e9de074ff2a5d17a98423b36d60d497ea42 | login | -
+2026-12-12 00:42 | 36864459-63 | data prep + split ext | ALL DONE: train_2..5 17-20 min each (unzip ~7 min, gzip ~7, prep 3-4), VERIFY PASS (train_1 reproduction max rel 7e-15), 78 GB parquet in data_ext, CSV deleted; split 7080/885/885, originals unchanged; max reco/event 3981 | - | -
+2026-12-12 01:00 | all pending | partition | T rule: ouhep_gpu avoided; 32 pending/held jobs -> partition=gpu; tune_job.sbatch default gpu | - | -
+2026-12-12 01:01 | 36870902 | speed_l40s_2g | FAILED in 1 s: srun wrapper ignores cwd (relative run_tracking.py); fixed (absolute path), resubmitted 36871472 | c1034 | -
+2026-12-12 01:01 | 36871286-89 | speed_pix_* | moved to L40S x1 (sooner_gpu_test,gpu_l40s_quad,gpu): RTX6000 in gpu only c1091-93, queue to 13:25; all 4 variants on the same GPU type | - | -
+2026-12-12 01:15 | T1 x3 chains (12 jobs) | T1 | CANCELLED (T: T1 dropped from round 2); T2 x3 stay held | - | -
+2026-12-12 01:15 | 36870900 | speed_a100_2g | CANCELLED (T): A100 nodes unavailable: c860 in reservation milatmp (to 2026-12-16), c859 stuck IDLE+COMPLETING+PLANNED since 00:00, c849-851/c928 all GPUs in use; scheduler ReqNodeNotAvail | - | A100 noted unavailable in SPEEDUP.md
+2026-12-12 01:23 | 36871286-89 | speed_pix_* | FAILED: my scontrol TresPerNode update dropped the GPU request; jobs got no GPU, landed on H100 node c1036 and OOMed on a GPU used by another user (~1 min each). Lesson: never change gres with scontrol; resubmitted with --gres=gpu:L40S:1 | c1036 | -
+2026-12-12 01:37 | 36872126 | tune_unittest | submitted for commit cc5a988 (AdamW wd groups; + test_wrapper_param_groups, 2 passed on login) | - | round-2 s42 pffit afterok
+2026-12-12 01:39 | - | tuneT6_s42 | config saved: configs/tuneT6_s42.yaml sha256 b3b48f9132c7cea485c07fa5cc906d3e0eb9a7863dec5e319851373935eb2732; configs/tuneT6_s42_eval.yaml sha256 8c691082e2973f77850aba97e2e95405a3a8623175636a7fad15778e8819f5f6 | login | gate PASS
+2026-12-12 01:39 | - | tuneA2_s42 | config saved: configs/tuneA2_s42.yaml sha256 b4854f89f7461815c796149b86418c12bfba28b6d9dd908220feb64887742ae6; configs/tuneA2_s42_eval.yaml sha256 2494029b6ff30f3d4fafe16e96104abfb378e40213f0d67bddb8923a09f858a1 | login | gate PASS
+2026-12-12 01:39 | - | tuneA3_s42 | config saved: configs/tuneA3_s42.yaml sha256 7c7a1119d32352f43874fc4c403cdea6553cd6b0ef866d8f52d152ef48f0dffe; configs/tuneA3_s42_eval.yaml sha256 84c763df8d7a35bb6fdbc4b877ef89dbb72a8fb7cf7222feb0e69b63220abf59 | login | gate PASS
+2026-12-12 01:39 | - | tuneA1_s42 | config saved: configs/tuneA1_s42.yaml sha256 0e31720b87b0a028102ee5f7e48d9a0f594a06e42dfda2f9a97ca3913c2e99c0; configs/tuneA1_s42_eval.yaml sha256 1024d68a332a9dbe8fe4e2d5d46b1f28ec9183024c1ac5556685e59b7791a16e | login | gate PASS
+2026-12-12 01:39 | - | tuneT2_s42 | config saved: configs/tuneT2_s42.yaml sha256 08e70e9526b81b8fce2ae5214780918755879648bb91be6df66ed080121baeef; configs/tuneT2_s42_eval.yaml sha256 91e02f06bad139413e9f0de2f9d5fdcba9703a33853e946a7e3cb707c9c5fcc1 | login | gate PASS
+2026-12-12 01:39 | 36872133,36872137,36872141,36872145 | tuneA2_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-12 01:39 | 36872135,36872138,36872143,36872146 | tuneT6_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-12 01:39 | 36872132,36872136,36872140,36872144 | tuneA1_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-12 01:39 | 36872134,36872139,36872142,36872147 | tuneA3_s42 | chain v2 submitted (gate PASS on login node; pffit, r1, r2, eval; after none); squeue sees 4/4 | - | next: pffit
+2026-12-12 03:06 | 36872132 | tuneA1_s42 | pffit | pffit started | node c1093
+2026-12-12 03:10 | 36872133 | tuneA2_s42 | pffit | pffit started | node c1092
+2026-12-12 03:11 | 36872126 | tune_unittest | COMPLETED -> UNITTEST/cc5a988.ok | - | -
+2026-12-12 03:11 | 36869969-72 | tuneT2_s42 | re-gated for tree cc5a988 (GATE+LR PASS, config unchanged), RELEASED; T2 s2/s3 stay held | - | -
+2026-12-12 03:11 | 36872132-47 | tuneA1/A2/A3/T6_s42 | chains submitted (gates PASS); A1/A2 pffit running c1093/c1092 | - | s2/s3 wait for epoch-4 check + SPEEDUP.md
+2026-12-12 03:11 | 36870901,03-07,36871472 | speed | 2-GPU pf, step-20 loss vs RTX6000 1091.23 (s/step median): H100 1092.24 (19.9), Ada 1092.43 (18.5), L40S 1092.26 (27.7); RTX matcher variants: adaptive 1094.10 (3.7), lap 1092.05 (3.6), parallel 1092.87 (6.0); RTX 300-step prof: matcher 5.57 of 7.13 s/step (78%), steps 1-50 15.8 of 21.1 s | - | SPEEDUP.md pending pix_* results
+2026-12-12 03:17 | 36872132 | tuneA1_s42 | pffit | pre-flight PASS -> fit in the same job | node c1093
+2026-12-12 03:18 | 36872133 | tuneA2_s42 | pffit | pre-flight PASS -> fit in the same job | node c1092
+2026-12-12 04:14 | 36871769-72 | speed_pix_* | DONE (training exit 0; summary step crashed on NaN data at step 1, summarised by hand): Pix0.6 1xL40S s/step serial 85.3 (matcher 99%), paper (adaptive->lap1015, spawn x3) 4.15, lap serial 5.77, lap thread 7.02; step-20 loss 147.5 all; queries 4000/4000 every step; torch peak 10.7 GB | - | SPEEDUP.md written

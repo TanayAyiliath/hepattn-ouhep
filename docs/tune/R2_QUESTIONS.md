@@ -30,3 +30,11 @@ total_steps = trainer.estimated_stepping_batches (30 epochs x steps/epoch), inte
 - No event lists or split script in the branch (searched configs, README, submit scripts): the counts are not
   recoverable from the repo. The paper text gives 8,500 training events; Kaggle has 8,850 labelled events in total, so
   at most ~350 were left for val + test (our extended split: 7080/885/885).
+
+## 6. Does our optimizer honour mamba_ssm's `_no_weight_decay`? No (before cc5a988)
+- `ModelWrapper.configure_optimizers` built `optimizer(self.model.parameters(), lr=initial, weight_decay=wd)`: one group,
+  weight decay on every tensor. cmpB/S cells: Lion, weight_decay 1e-5 (decoupled, x LR), so the effect was tiny but present.
+- mamba_ssm flags 48 tensors (`A_log`, `D`, `dt_bias` of the 16 Mamba2 mixers: 8 layers x fwd/bwd) with `_no_weight_decay`;
+  nothing in hepattn reads the flag.
+- cc5a988 adds opt-in `lrs_config.wd_exclude`: no decay for flagged tensors, names A_log/D/dt_bias, and ndim < 2 (norms,
+  biases): 190 of 282 tensors (47k of 8.44M params) without decay. Used only by A1-A3; default unchanged.

@@ -32,7 +32,7 @@ ap.add_argument("--spe", type=int, default=708)
 ap.add_argument("--epochs", help="T2: the run's epochs.csv (val/loss per epoch) to replay ReduceLROnPlateau")
 ap.add_argument("--total", type=int, help="schedule length override (pf: 21240, as lrs_config.total_steps)")
 a = ap.parse_args()
-MULT = {"S1": 2, "S2": 4, "S3": 1, "S4": 2, "S5": 1, "S6": 8, "T1": 4, "T2": 4}[a.cell]
+MULT = {"S1": 2, "S2": 4, "S3": 1, "S4": 2, "S5": 1, "S6": 8, "T1": 4, "T2": 4, "T6": 8, "A1": 0, "A2": 0, "A3": 0}[a.cell]
 cfg = yaml.safe_load(open(a.cfg))
 lrs = cfg["model"]["lrs_config"]
 T = int(a.total or lrs.get("total_steps") or cfg["trainer"]["max_epochs"] * a.spe)
@@ -90,6 +90,18 @@ elif a.cell == "T2":
     c = [abs(mine[0] - lo) <= 1e-12, abs(hi - 4 * max(ref.values())) <= 1e-6 * hi, mine[W] == hi, abs(lo - 4 * ref[1]) <= 1e-6 * lo]
     print(f"  T2: step-1 LR = initial (4 x cmpB's) {c[0] and c[3]}, max = 4 x cmpB peak {c[1]}, linear warm-up over W={W} steps, "
           f"held at max from step {W + 1}: {c[2]}; LR at step 21240 without plateaus would be {hi:g}")
+    ok &= all(c)
+elif a.cell == "T6":  # S6 (8 x cmpB LRs) with pct_start 0.2: same start/peak/end values, peak at step round(0.2 T)
+    pr = max(ref, key=ref.get)
+    c = [abs(mine[0] - 8 * ref[1]) <= 1e-4 * mine[0], abs(mine[pk] - 8 * max(ref.values())) <= 1e-4 * mine[pk], abs(pk - round(0.2 * T)) <= 1, abs(pct - 0.2) < 1e-12]
+    print(f"  T6: step-1 LR = 8 x cmpB {c[0]}, peak = 8 x cmpB peak {c[1]}, peak step {pk + 1} ~ 0.2 T = {round(0.2 * T)} (cmpB {pr}) {c[2]}, pct 0.2 {c[3]}")
+    ok &= all(c)
+elif a.cell[0] == "A":  # AdamW cells: OneCycle div_factor 25, pct_start 0.1, final_div_factor 1e4
+    pkv = {"A1": 6e-4, "A2": 1.5e-3, "A3": 3e-3}[a.cell]
+    c = [abs(hi - pkv) <= 1e-12, abs(mine[0] - pkv / 25) <= 1e-6 * pkv, abs(mine[pk] - pkv) <= 1e-6 * pkv, abs(pk - round(0.1 * T)) <= 1,
+         abs(mine[-1] - pkv / 25 / 1e4) <= 1e-3 * pkv / 25 / 1e4 + 1e-12, abs(pct - 0.1) < 1e-12]
+    print(f"  {a.cell}: peak {pkv:g} {c[0]}, step-1 LR = peak/25 {c[1]}, peak reached {c[2]} at step {pk + 1} ~ 0.1 T = {round(0.1 * T)} {c[3]}, "
+          f"last LR = peak/25/1e4 {c[4]}, pct 0.1 {c[5]}")
     ok &= all(c)
 elif a.cell != "S5":
     if T == 30 * a.spe:

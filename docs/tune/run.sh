@@ -61,7 +61,8 @@ lrs_json() {  # $1 extra JSON keys (e.g. '"total_steps": 21240')
   python - "$CELL" "$REFCFG" "$1" <<'PY'
 import json, sys, yaml
 cell, ref, extra = sys.argv[1], sys.argv[2], sys.argv[3]
-mult, pfac = {"S1": (2, 1), "S2": (4, 1), "S3": (1, 1), "S4": (2, 1), "S5": (1, 0.5), "S6": (8, 1), "T1": (4, 1), "T2": (4, 1)}[cell]
+mult, pfac = {"S1": (2, 1), "S2": (4, 1), "S3": (1, 1), "S4": (2, 1), "S5": (1, 0.5), "S6": (8, 1), "T1": (4, 1), "T2": (4, 1),
+              "T6": (8, 10), "A1": (1, 1), "A2": (1, 1), "A3": (1, 1)}[cell]
 l = dict(yaml.safe_load(open(ref))["model"]["lrs_config"])
 for k in ("initial", "max", "end"):
     l[k] = float(l[k]) * mult
@@ -71,6 +72,10 @@ if cell == "T1":  # round 2: S2 peak, start = final = peak / 5 (the paper's rati
     l["initial"] = l["end"] = l["max"] / 5
 if cell == "T2":  # round 2: linear warm-up over the same 2% of steps, hold the peak, ReduceLROnPlateau on val/loss
     l.update({"schedule": "warmup_plateau", "plateau_factor": 0.5, "plateau_patience": 2, "plateau_min_lr": 1e-6})
+if cell[0] == "A":  # round 2 AdamW cells: OneCycle div 25 / pct 0.1 / final_div 1e4, betas (0.9, 0.95), wd 0.05 w/o decay on
+    pk = {"A1": 6e-4, "A2": 1.5e-3, "A3": 3e-3}[cell]  # A_log/D/dt_bias/norms/biases, fixed betas (no momentum cycling)
+    l.update({"initial": pk / 25, "max": pk, "end": pk / 25 / 1e4, "pct_start": 0.1, "weight_decay": 0.05, "wd_exclude": True,
+              "betas": [0.9, 0.95], "cycle_momentum": False})
 if extra:
     l.update(json.loads("{" + extra + "}"))
 print(json.dumps(l))
@@ -82,11 +87,14 @@ UNMASK=false; [[ $CELL =~ ^S[34]$ ]] && UNMASK=true
 args_for() {  # $1 extra lrs JSON keys ('' for the fit; pf adds total_steps / stop_after_epochs)
   local tag=fit; [ -n "${1:-}" ] && tag=pf
   CELLCFG=$D/cell_${tag}.yaml
-  python - "$(lrs_json "${1:-}")" "$UNMASK" > "$CELLCFG" <<'PY'
+  python - "$(lrs_json "${1:-}")" "$UNMASK" "$CELL" > "$CELLCFG" <<'PY'
 import json, sys, yaml
-lrs, unmask = json.loads(sys.argv[1]), sys.argv[2] == "true"
+lrs, unmask, cell = json.loads(sys.argv[1]), sys.argv[2] == "true", sys.argv[3]
 print("# Track S cell overrides (run.sh args_for), merged after tracking-cmp-B.yaml")
-print(yaml.safe_dump({"model": {"lrs_config": lrs, "model": {"init_args": {"decoder": {"init_args": {"unmask_all_false": unmask}}}}}}, sort_keys=False))
+m = {"lrs_config": lrs, "model": {"init_args": {"decoder": {"init_args": {"unmask_all_false": unmask}}}}}
+if cell[0] == "A":
+    m["optimizer"] = "AdamW"  # gradient clipping unchanged (cmpB's 0.1, norm), per T
+print(yaml.safe_dump({"model": m}, sort_keys=False))
 PY
   ARGS=(--config "$EXP/configs/tracking-cmp-B.yaml" --config "$CELLCFG" --seed_everything="$SEED" --name="$RUN"
         --trainer.default_root_dir="$D" --trainer.logger.init_args.offline_directory="$D")
@@ -99,7 +107,7 @@ node() { hostname -s; }
 tree_id() { git -C "$WT" rev-parse "${1:-HEAD}:src" "${1:-HEAD}:tests" "${1:-HEAD}:scripts" | sha256sum | cut -c1-16; }  # code that runs
 status() { echo "$(date '+%F %H:%M') | ${SLURM_JOB_ID:-} | $RUN | $MODE | $* | node $(node)" >> "$CMPD/STATUS.md"; }
 ts() { echo "[$(date '+%F %T')] STAGE $*"; }
-[[ $CELL =~ ^(S[1-6]|T[12])$ ]] || { echo "cell must be S1..S6, T1, T2"; exit 2; }
+[[ $CELL =~ ^(S[1-6]|T[126]|A[1-3])$ ]] || { echo "cell must be S1..S6, T1, T2, T6, A1..A3"; exit 2; }
 # Standing rule (T 2026-12-12): every fit/eval config is saved before submission to configs/<run>.yaml (fit) and
 # configs/<run>_eval.yaml (eval), sha256 recorded in STATUS.md; the job aborts if what it resolves differs.
 SAVED=$CMPD/configs/$RUN.yaml SAVED_EVAL=$CMPD/configs/${RUN}_eval.yaml
@@ -128,7 +136,7 @@ gate)
   if [ $FAIL = 0 ]; then
     echo "$(sha256sum < "$O/merged_fit_gate.yaml" | cut -c1-64) $(tree_id) $O $(date '+%F %T')" > "$D/GATE_OK"
     echo "gate + LR check PASS in $(( $(date +%s) - T0 )) s -> $D/GATE_OK"
-    if [[ $CELL =~ ^T ]]; then  # standing rule: save fit + eval configs, record hashes
+    if [[ $CELL =~ ^[TA] ]]; then  # standing rule: save fit + eval configs, record hashes
       mkdir -p "$CMPD/configs"; cp "$O/merged_fit_gate.yaml" "$SAVED"
       "${PY[@]}" test --config "$SAVED" --trainer.devices=1 --print_config > "$SAVED_EVAL"
       echo "$(date '+%F %H:%M') | - | $RUN | config saved: configs/$RUN.yaml sha256 $(sha "$SAVED"); configs/${RUN}_eval.yaml sha256 $(sha "$SAVED_EVAL") | login | gate PASS" >> "$CMPD/STATUS.md"
@@ -151,7 +159,7 @@ pffit)
   [ "$(sha256sum < "$D/merged_fit.yaml" | cut -c1-64)" = "$gsha" ] && [ "$(tree_id)" = "$gtree" ] \
     || { touch "$D/PF_FAILED"; status "pffit ABORT: resolved config or code tree differs from the gated one"; echo "FATAL: config/tree != GATE_OK"; exit 1; }
   echo "config gate: resolved config identical to the gated one ($gsha)"
-  if [[ $CELL =~ ^T ]]; then
+  if [[ $CELL =~ ^[TA] ]]; then
     [ -s "$SAVED" ] && [ "$(sha "$D/merged_fit.yaml")" = "$(sha "$SAVED")" ] \
       || { touch "$D/PF_FAILED"; status "pffit ABORT: resolved config != saved configs/$RUN.yaml"; echo "FATAL: config != $SAVED"; exit 1; }
     echo "saved config: resolved config identical to $SAVED ($(sha "$SAVED"))"
@@ -252,7 +260,7 @@ eval)
   [ -n "$CK" ] || CK=$(ls -t "$D"/*/ckpts/last.ckpt | head -1)
   python -c "import torch,sys; c=torch.load(sys.argv[1],map_location='cpu',weights_only=False); print('eval ckpt epoch',c['epoch'],'step',c['global_step']); sys.exit(c['epoch']!=9)" "$CK" || { status "eval FAILED: ckpt is not epoch 9"; exit 1; }
   RD=$(dirname "$(dirname "$CK")"); CFG=$RD/config.yaml
-  if [[ $CELL =~ ^T ]]; then  # standing rule: run the saved eval config, after checking it resolves identically
+  if [[ $CELL =~ ^[TA] ]]; then  # standing rule: run the saved eval config, after checking it resolves identically
     [ -s "$SAVED_EVAL" ] || { status "eval ABORT: no $SAVED_EVAL"; exit 1; }
     "${PY[@]}" test --config "$SAVED_EVAL" --print_config > "$D/merged_eval.yaml"
     [ "$(sha "$D/merged_eval.yaml")" = "$(sha "$SAVED_EVAL")" ] || { status "eval ABORT: resolved eval config != saved"; echo "FATAL: eval config != $SAVED_EVAL"; exit 1; }

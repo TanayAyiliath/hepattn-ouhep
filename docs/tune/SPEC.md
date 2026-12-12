@@ -119,3 +119,25 @@ S_SUMMARY.md + Track N items 6-11 done -> PHASE1_REPORT.md, commit, wait for T. 
   Code commit 885f997 (wrapper warmup_plateau; tunediag grad-norm rows). Lion beta1 in T2: 0.95 -> 0.85 over the
   warm-up (as OneCycle), then held at 0.85.
 - D: tracking-mamba-pix06.yaml written and gated, pre-flight only; fit waits for extended data + F4 retrain + round-2 choice.
+
+## Standing rule (T, 2026-12-12): no ouhep_gpu
+- Avoid ouhep_gpu (c1089/c1090) for now. All new and pending jobs use `gpu` and the `sooner_gpu_test*` partitions only;
+  ouhep_gpu only if T says so. Done: tune_job.sbatch default partition = gpu; all 32 pending/held jobs that listed
+  ouhep_gpu moved to partition=gpu with scontrol (RTX6000 gres exists only in gpu besides ouhep_gpu).
+- Matcher (T): prefer the paper's setting (default_solver scipy, adaptive_solver true -> lap1015, parallel_solver true,
+  parallel_backend process (spawn pool), n_jobs = num_decoder_layers) unless the Pix0.6 pre-flights show a clear winner;
+  keep num_workers 0 (the real cause of the old hang: forked DataLoader workers) and the stall watchdog.
+
+## Round 2 start (T, 2026-12-12)
+- s42 only, now: T2 (released after re-gate), T6, A1, A2, A3 on `gpu` (RTX Pro 6000, as the S2 anchor), matcher unchanged
+  from S2 (serial scipy). s2/s3 wait for the epoch-4 check and SPEEDUP.md.
+- T3/T4 skipped: gradient clipping already on everywhere (gradient_clip_val 0.1, algorithm norm; clips 100% of steps). T confirmed.
+- T1 dropped (cancelled).
+- T6 = S6 (LR x8: 8e-7 -> 4e-4 -> 8e-5) with pct_start 0.2 (peak at step 4248).
+- A1/A2/A3 = AdamW, peak 6e-4 / 1.5e-3 / 3e-3, initial = peak/25, end = initial/1e4, pct_start 0.1, betas (0.9, 0.95)
+  fixed (OneCycle cycle_momentum off, so beta1 stays 0.9), weight_decay 0.05 with no decay on A_log, D, dt_bias, norms
+  and biases (lrs_config.wd_exclude, code cc5a988). Grad clip = cmpB's 0.1 norm (T: only the optimizer changes vs S2).
+- Optimizer before cc5a988 (all runs so far): one parameter group, weight_decay applied to every tensor; mamba_ssm's
+  `_no_weight_decay` flags (48 tensors: A_log, D, dt_bias in 16 Mamba mixers) were never read. Model: 8.44M params, 282
+  tensors, 190 with ndim < 2 (47k params). With wd_exclude: 92 tensors decay, 190 do not (all 48 flagged ones included).
+  Lion cells keep the old behaviour (key absent), so their resolved configs and runs are unchanged.

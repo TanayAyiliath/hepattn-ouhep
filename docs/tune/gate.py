@@ -24,7 +24,12 @@ CELLS = {  # cell -> (LR multiplier, unmask_all_false, pct_start factor)
     "S6": (8, False, 1.0),  # T 2026-12-11
     "T1": (4, False, 1.0),  # round 2 (T 2026-12-12): S2 peak, initial = end = peak / 5
     "T2": (4, False, 1.0),  # round 2: S2 initial/peak, linear warm-up + hold + ReduceLROnPlateau
+    "T6": (8, False, 10.0),  # round 2: S6 with pct_start 0.2 (cmpB 0.02 x 10)
+    "A1": (1, False, 1.0),  # round 2 AdamW cells: LR keys set explicitly below
+    "A2": (1, False, 1.0),
+    "A3": (1, False, 1.0),
 }
+ADAMW_PEAK = {"A1": 6e-4, "A2": 1.5e-3, "A3": 3e-3}
 ALLOW_ANY = (
     "name",
     "trainer.default_root_dir",
@@ -66,6 +71,10 @@ if cell == "T1":
     want[LR + "initial"] = want[LR + "end"] = fb[LR + "max"] * mult / 5
 if cell == "T2":
     want.update({LR + "schedule": "warmup_plateau", LR + "plateau_factor": 0.5, LR + "plateau_patience": 2, LR + "plateau_min_lr": 1e-6})
+if cell in ADAMW_PEAK:
+    pk = ADAMW_PEAK[cell]
+    want.update({LR + "initial": pk / 25, LR + "max": pk, LR + "end": pk / 25 / 1e4, LR + "pct_start": 0.1, LR + "weight_decay": 0.05,
+                 LR + "wd_exclude": True, LR + "betas": [0.9, 0.95], LR + "cycle_momentum": False, "model.optimizer": "AdamW"})
 bad, lines = [], []
 for k, v in want.items():
     ok = abs(float(g(fr, k)) - v) <= 1e-12 * abs(v) if isinstance(v, float) and not isinstance(g(fr, k), str) else g(fr, k) == v
