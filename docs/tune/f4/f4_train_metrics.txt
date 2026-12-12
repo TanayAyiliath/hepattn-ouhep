@@ -1,0 +1,3 @@
+F4-train file=/ourdisk/hpc/ouhep/tanay/dont_archive/tune/F4/HF-pix-600MeV-eta4_20261210-T220503/ckpts/epoch=045-val_loss=0.17907_train_eval.h5
+  events=1416 pred key=preds/final/hit_filter/hit_on_valid_particle_prob target key=targets/hit_on_valid_particle
+  thr=0.07: valid recall=0.9962  noise rejection=0.8602  purity(kept)=0.7662  hits/event before=56467 after=23125 (kept fraction 0.4095; per-event min/max kept 13910/33042)  valid hits lost/event=66.8

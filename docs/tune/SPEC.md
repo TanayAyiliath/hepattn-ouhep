@@ -70,3 +70,33 @@ S_SUMMARY.md + Track N items 6-11 done -> PHASE1_REPORT.md, commit, wait for T. 
 - 2026-12-10 18:42 USER: ouhep_gpu may be the second choice (gpu first). Slurm does not honour partition list order (ouhep_gpu has PriorityTier 10 > gpu 2), so jobs stay -p gpu; a job is moved to gpu,ouhep_gpu only when T approves after seeing the gpu start estimate.
 - 2026-12-10 18:44 USER: prioritize speed; ouhep_gpu and gpu both fine. tune_job.sbatch back to -p ouhep_gpu,gpu (RTX6000); all pending tune GPU jobs updated to ouhep_gpu,gpu. Lane limit (3 concurrent 2-GPU fits) unchanged.
 - 2026-12-10 18:49 FIX: OSCER srun re-splits arguments on whitespace; cell overrides (lrs_config dict, unmask_all_false) now go in a per-job YAML (--config <run>/cell_<fit|pf>_<job>.yaml), and run.sh aborts on any argument containing whitespace. F4 pf total_steps likewise via a YAML file.
+- 2026-12-10 18:58 USER (pre-flight overhead cuts, apply from the next submission; running jobs untouched):
+  1. Mamba unit tests once per code tree, not per job: UNITTEST/<commit>.ok (+ .log), written by a 1-GPU job (envtime.sh);
+     submit_run.sh and the job assert that a recorded pass exists for the same src/ + tests/ + scripts/ tree as HEAD.
+     (Commits that only touch docs/ do not need a re-run.)
+  2. Config gate + full LR-schedule check run on the login node (run.sh gate, called by submit_run.sh) BEFORE sbatch;
+     they write <run>/GATE_OK = sha256 of the resolved fit config + code tree id. The GPU job re-resolves the config
+     (print_config, needed for merged_fit.yaml anyway) and aborts unless hash and tree match GATE_OK.
+  3. Pre-flight and fit in ONE allocation (run.sh pffit): 20-step check, and only if it passes the fit in the same job.
+     r1 (afterany pffit) and r2 (afterany r1) stay separate; they exit at job start, before any env set-up, when
+     FIT_DONE or PF_FAILED exists (TUNE_SKIP_IF). eval: afterany r2, exits at once without FIT_DONE.
+  4. Env start-up measured (envtime.sh). Observed: S1 pf on a cold c1089: find|cat warm-up 3.8 min + version-print
+     imports 17 min + gate print_config 5 min; S3 pf right after on the now-warm c1089: job start -> run.sh 12 s, gate 22 s.
+     The warm-up missed flash_attn_2_cuda*.so (1.0 GB) and selective_scan_cuda*.so (0.42 GB), which sit directly in
+     site-packages; now included. TUNE_ENV_MODE=pack (env tar.zst extracted to /lscratch/$JOB) vs ceph: default set
+     from the envtime.sh numbers (below).
+- 2026-12-10 19:00 USER: fits first, not infra. Pending S1/S2 s42 chains cancelled and resubmitted under v2 (F4 pf had started -> left on the old flow). Unit tests: one 1-GPU job now (36837391, first free RTX6000); v2 chains wait on it afterok instead of on envtime. Default env stays Ceph in place (+ warm-up incl. the big .so) until packing is proven faster; c1089/c1092 are excluded only for the timing job. No further infra changes after the packing decision unless a job fails.
+
+## Env packing decision (2026-12-10 20:40, envtime job 36837339, cold c1093)
+- Cold Ceph env, first job on a node: warm-up 4.1 min + imports 21.6 min (lightning 12.2 min, run_tracking 4.3, mamba_ssm 3.1,
+  mamba_encoder 1.3, torch 0.7) = ~26 min. Warm node (2nd run): 13.4 s.
+- Packing is NOT faster: building the tarball reads the same cold Ceph files; in 64 min it wrote 0.39 GB of ~15 GB and the job
+  hit its 1.5 h limit. Extraction (part B) was never reached. Partial file left as /scratch/tanay/tune/envpack/mamba_env.tar.zst.tmp
+  (not used by anything).
+- DECISION: keep TUNE_ENV_MODE=ceph (default). Pack mode stays in tune_job.sbatch but unused. Infra frozen from here unless a job fails.
+- Cost now: ~26 min once per cold node; our nodes c1089/c1092/c1093 are warm, c1090/c1091 would pay it once.
+
+## S6 added (T, 2026-12-11)
+- S6 = LR x8 (initial/max/end), unmask_all_false false, pct_start as cmpB; seeds 42/2/3; same 10-epoch protocol; one lane each (3 concurrent).
+- Scripts: S6 added to run.sh (lrs_json), gate.py, sched_check.py, s_summary.py. Nothing else changed.
+- Eval fix (same day): run.sh eval and f4_run.sh eval export HEPDIAG_OUT (all 15 first evals failed without it).
