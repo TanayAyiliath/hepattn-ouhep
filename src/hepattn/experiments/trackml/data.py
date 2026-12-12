@@ -9,6 +9,8 @@ from lightning import LightningDataModule
 from lightning.pytorch.utilities.rank_zero import rank_zero_info
 from torch.utils.data import DataLoader, Dataset
 
+from hepattn.utils.sfc import sfc_field
+
 
 def is_valid_file(path):
     path = Path(path)
@@ -145,11 +147,13 @@ class TrackMLDataset(Dataset):
 
             for field in fields:
                 raw = feature_hits[field].to_numpy(copy=True)
-                cast = torch.from_numpy(raw).unsqueeze(0).to(self.input_dtype)
+                # SFC sort keys must keep fp32 precision (half has ~2k distinct values per band -> sort ties)
+                dtype = torch.float32 if field.startswith("sfc_") else self.input_dtype
+                cast = torch.from_numpy(raw).unsqueeze(0).to(dtype)
                 if cast.is_floating_point() and not torch.isfinite(cast).all():
                     n_bad = int((~torch.isfinite(cast)).sum())
                     msg = (
-                        f"Non-finite input after cast to {self.input_dtype}: event {self.event_names[idx]} field {feature}_{field}: "
+                        f"Non-finite input after cast to {dtype}: event {self.event_names[idx]} field {feature}_{field}: "
                         f"{n_bad} of {cast.numel()} values, raw max |x| = {float(np.nanmax(np.abs(raw))):.6g}"
                     )
                     if self.strict_finite_inputs:
@@ -221,6 +225,10 @@ class TrackMLDataset(Dataset):
         hits["phi"] = np.arctan2(hits["y"], hits["x"])
         hits["eta"] = -np.log(np.tan(hits["theta"] / 2))
         hits["u"] = hits["x"] / (hits["x"] ** 2 + hits["y"] ** 2)
+
+        # Space-filling-curve sort keys requested as input fields (e.g. sfc_band0p5, sfc_band0p5_sh)
+        for sfc_name in {f for fields in self.inputs.values() for f in fields if f.startswith("sfc_")}:
+            hits[sfc_name] = sfc_field(sfc_name, torch.from_numpy(hits["eta"].to_numpy()), torch.from_numpy(hits["phi"].to_numpy())).numpy()
         hits["v"] = hits["y"] / (hits["x"] ** 2 + hits["y"] ** 2)
 
         # Add extra particle fields
