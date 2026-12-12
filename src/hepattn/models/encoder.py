@@ -315,7 +315,7 @@ class Encoder(nn.Module):
         assert self.attn_type != "flash-varlen", "Multi-order sorting does not support flash-varlen."
         assert not self.value_residual, "Multi-order sorting does not support value_residual (values are order dependent)."
         n_orders = x_sort_value.shape[-1]
-        sort_idx = torch.argsort(x_sort_value, dim=-2)  # (batch, seq, n_orders)
+        sort_idx = torch.argsort(x_sort_value.float(), dim=-2, stable=True)  # (batch, seq, n_orders); stable fp32 as the single-order path
         attn_mask = self._init_mask(x, x.shape[-2])
         wrap = self.attn_type == "flash" and self.window_wrap
         for i, layer in enumerate(self.layers):

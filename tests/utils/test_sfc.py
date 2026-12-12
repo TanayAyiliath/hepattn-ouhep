@@ -105,3 +105,43 @@ def test_multi_order_encoder_is_permutation_equivariant(windowed):
         y = enc(x, x_sort_value=keys)
         yp = enc(x[:, perm], x_sort_value=keys[:, perm])
     torch.testing.assert_close(y[:, perm], yp, rtol=2e-3, atol=2e-3)
+
+
+def _mamba_enc(wrap):
+    pytest.importorskip("mamba_ssm")
+    from hepattn.models.mamba_encoder import MambaEncoder
+
+    return MambaEncoder(num_layers=2, dim=64, d_state=16, headdim=32, wrap=wrap, bidir_mode="split").cuda().eval()
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not HAS_GPU, reason="needs GPU")
+@pytest.mark.parametrize("wrap", [0, 8])
+def test_mamba_multi_order_matches_single_order(wrap):
+    """MambaEncoder: two identical orders must give the single-order result."""
+    torch.manual_seed(0)
+    enc = _mamba_enc(wrap)
+    x = torch.randn(1, 40, 64, device="cuda")
+    key = torch.rand(1, 40, device="cuda")
+    with torch.no_grad():
+        y1 = enc(x, x_sort_value=key)
+        y2 = enc(x, x_sort_value=torch.stack([key, key], -1))
+        y3 = enc(x, x_sort_value=key.unsqueeze(-1))  # (B, N, 1) -> single-order path
+    torch.testing.assert_close(y1, y2, rtol=1e-4, atol=1e-4)
+    torch.testing.assert_close(y1, y3, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not HAS_GPU, reason="needs GPU")
+def test_mamba_multi_order_is_permutation_equivariant_and_uses_both_orders():
+    torch.manual_seed(0)
+    enc = _mamba_enc(0)
+    x = torch.randn(1, 40, 64, device="cuda")
+    keys = torch.rand(1, 40, 2, device="cuda")
+    perm = torch.randperm(40, device="cuda")
+    with torch.no_grad():
+        y = enc(x, x_sort_value=keys)
+        yp = enc(x[:, perm], x_sort_value=keys[:, perm])
+        y0 = enc(x, x_sort_value=keys[..., 0])
+    torch.testing.assert_close(y[:, perm], yp, rtol=1e-4, atol=1e-4)
+    assert not torch.allclose(y, y0, atol=1e-3)  # layer 1 really used the second order

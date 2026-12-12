@@ -157,6 +157,10 @@ class MambaEncoder(nn.Module):
     # Run Mamba's triton kernels eagerly so hepattn.callbacks.Compile does not trace them.
     @torch.compiler.disable
     def forward(self, x: Tensor, x_sort_value: Tensor | None = None, kv_mask: Tensor | None = None, **kwargs) -> Tensor:
+        if x_sort_value is not None and x_sort_value.ndim == x.ndim:
+            if x_sort_value.shape[-1] > 1:
+                return self._forward_multi_order(x, x_sort_value, kv_mask)
+            x_sort_value = x_sort_value[..., 0]
         x_sort_idx = None
         if x_sort_value is not None:
             x_sort_idx = torch.argsort(x_sort_value.float(), dim=-1, stable=True)
@@ -173,4 +177,21 @@ class MambaEncoder(nn.Module):
         if x_sort_idx is not None:
             x_unsort_idx = torch.argsort(x_sort_idx, dim=-1)
             x = torch.gather(x, -2, x_unsort_idx.unsqueeze(-1).expand_as(x))
+        return x
+
+    def _forward_multi_order(self, x: Tensor, x_sort_value: Tensor, kv_mask: Tensor | None = None) -> Tensor:
+        """Multi-order encoder: layer i scans the hits sorted by x_sort_value[..., i % n_orders] (B, N, K), then unsorts.
+
+        Same scheme as hepattn.models.Encoder._forward_multi_order. Use wrap=0 for non-periodic keys (eta-band SFC keys).
+        """
+        n_orders = x_sort_value.shape[-1]
+        sort_idx = torch.argsort(x_sort_value.float(), dim=-2, stable=True)  # (batch, seq, n_orders)
+        if kv_mask is not None:  # padded tokens would pollute the recurrent state
+            x = x.masked_fill(~kv_mask.unsqueeze(-1), 0.0)
+        for i, layer in enumerate(self.layers):
+            idx = sort_idx[..., i % n_orders]
+            xs = layer(torch.gather(x, -2, idx.unsqueeze(-1).expand_as(x)))
+            x = torch.empty_like(xs).scatter_(-2, idx.unsqueeze(-1).expand_as(xs), xs)
+            if kv_mask is not None:
+                x = x.masked_fill(~kv_mask.unsqueeze(-1), 0.0)
         return x
