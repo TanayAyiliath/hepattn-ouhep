@@ -138,6 +138,31 @@ class ModelWrapper(LightningModule):
                 for param_group in optimizer.param_groups:
                     param_group["lr"] = self.lrs_config["initial"]
 
+    def _warmup_plateau(self) -> bool:
+        return self.lrs_config.get("schedule", "onecycle") == "warmup_plateau"
+
+    def _warmup_steps(self) -> int:
+        total = int(self.lrs_config.get("total_steps") or self.trainer.estimated_stepping_batches)
+        return max(1, round(float(self.lrs_config["pct_start"]) * total))
+
+    def on_train_batch_start(self, batch, batch_idx) -> None:
+        # lrs_config.schedule == "warmup_plateau" (mamba-tune T2): linear warm-up from `initial` to `max` over
+        # round(pct_start * total_steps) steps (the OneCycle warm-up length), Lion beta1 0.95 -> 0.85 as OneCycle's
+        # momentum cycle does during its warm-up; afterwards the LR is left alone (held at `max`) except for
+        # ReduceLROnPlateau, which multiplies it by `plateau_factor` per plateau (see configure_optimizers).
+        if not self._warmup_plateau():
+            return
+        w, s = self._warmup_steps(), self.trainer.global_step
+        if s > w:
+            return
+        f = s / w
+        lr = float(self.lrs_config["initial"]) + (float(self.lrs_config["max"]) - float(self.lrs_config["initial"])) * f
+        for opt in self.trainer.optimizers:
+            for g in opt.param_groups:
+                g["lr"] = lr
+                if "betas" in g:
+                    g["betas"] = (0.95 - 0.10 * f, g["betas"][1])
+
     def on_validation_epoch_end(self) -> None:
         # lrs_config.stop_after_epochs (optional): stop after N completed epochs (validation of the last one included)
         # while the LR schedule keeps the length of the full max_epochs run, so epoch k matches a full run's epoch k.
@@ -154,6 +179,16 @@ class ModelWrapper(LightningModule):
             raise ValueError(f"Unknown optimizer: {self.opt_config['opt']}")
 
         opt = optimizer(self.model.parameters(), lr=self.lrs_config["initial"], weight_decay=self.lrs_config["weight_decay"])
+
+        if self._warmup_plateau():
+            sch = torch.optim.lr_scheduler.ReduceLROnPlateau(
+                opt,
+                mode="min",
+                factor=float(self.lrs_config.get("plateau_factor", 0.5)),
+                patience=int(self.lrs_config.get("plateau_patience", 2)),
+                min_lr=float(self.lrs_config.get("plateau_min_lr", 1e-6)),
+            )
+            return [opt], [{"scheduler": sch, "interval": "epoch", "monitor": "val/loss", "strict": True}]
 
         if not self.lrs_config.get("skip_scheduler"):
             # Configure the learning rate scheduler

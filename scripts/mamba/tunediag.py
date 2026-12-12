@@ -6,6 +6,9 @@ Keys are those the model logs with self.log each step (ModelWrapper.aggregate_lo
 layer `train/<layer>_<task>_<loss>`, the per-layer sums `train/<layer>_loss`, `train/loss`; plus `train/loss_mean50`
 (mean of the total train loss over the steps since the previous row, rank 0). Values are the per-step values Lightning
 reduced over ranks (sync_dist=True). `lr` is the LR the optimizer step used (captured before the step).
+Gradient norm (T phase 2): `grad/norm_preclip` (total L2 norm of all grads at the logging step, before Lightning's
+clipping; bf16-mixed has no grad scaler), `grad/clip_val` (trainer.gradient_clip_val), `grad/clipped_frac50` (fraction of
+the steps since the previous row with norm > clip_val, i.e. clipping active) and `grad/norm_max50` (max over those steps).
 After each validation epoch one row per val/* metric is appended (key val/..., same columns).
 File: next to the checkpoint dir (<ckpt dir>/../losses.csv); TUNE_LOSS_CSV overrides the path.
 """
@@ -25,6 +28,8 @@ class LossCSV(Callback):
         self._f = self._w = None
         self._lr = None
         self._acc = []
+        self._gn = []
+        self._gn_last = None
 
     def _open(self, trainer):
         if self._f is not None:
@@ -43,6 +48,10 @@ class LossCSV(Callback):
 
     def on_before_optimizer_step(self, trainer, pl_module, optimizer):
         self._lr = optimizer.param_groups[0]["lr"]
+        if trainer.is_global_zero:  # called before Lightning clips (precision plugin: hooks, then _clip_gradients)
+            g = [p.grad.detach().float().norm() for p in pl_module.parameters() if p.grad is not None]
+            self._gn_last = float(torch.linalg.vector_norm(torch.stack(g))) if g else float("nan")
+            self._gn.append(self._gn_last)
 
     def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
         if not trainer.is_global_zero:
@@ -60,7 +69,15 @@ class LossCSV(Callback):
                 self._w.writerow([s, ep, self._lr, k, float(v)])
         if self._acc:
             self._w.writerow([s, ep, self._lr, "train/loss_mean50", sum(self._acc) / len(self._acc)])
+        if self._gn:
+            cv = trainer.gradient_clip_val
+            self._w.writerow([s, ep, self._lr, "grad/norm_preclip", self._gn_last])
+            self._w.writerow([s, ep, self._lr, "grad/clip_val", float(cv) if cv is not None else float("nan")])
+            if cv is not None:
+                self._w.writerow([s, ep, self._lr, "grad/clipped_frac50", sum(x > float(cv) for x in self._gn) / len(self._gn)])
+            self._w.writerow([s, ep, self._lr, "grad/norm_max50", max(self._gn)])
         self._acc = []
+        self._gn = []
         self._f.flush()
 
     def on_validation_epoch_end(self, trainer, pl_module):
