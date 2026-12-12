@@ -170,6 +170,25 @@ class ModelWrapper(LightningModule):
         if n and not self.trainer.sanity_checking and self.trainer.current_epoch + 1 >= int(n):
             self.trainer.should_stop = True  # every rank
 
+    def _param_groups(self, weight_decay: float):
+        if not self.lrs_config.get("wd_exclude"):
+            return self.model.parameters()
+        decay, no_decay, names = [], [], []
+        for n, p in self.model.named_parameters():
+            if not p.requires_grad:
+                continue
+            if getattr(p, "_no_weight_decay", False) or n.rsplit(".", 1)[-1] in {"A_log", "D", "dt_bias"} or p.ndim < 2:
+                no_decay.append(p)
+                names.append(n)
+            else:
+                decay.append(p)
+        print(
+            f"wd_exclude: {len(decay)} tensors ({sum(p.numel() for p in decay)} params) with weight_decay {weight_decay}, "
+            f"{len(no_decay)} tensors ({sum(p.numel() for p in no_decay)} params) with 0; "
+            f"_no_weight_decay-flagged in no-decay: {sum(getattr(p, '_no_weight_decay', False) for p in no_decay)}; e.g. {names[:6]}"
+        )
+        return [{"params": decay, "weight_decay": weight_decay}, {"params": no_decay, "weight_decay": 0.0}]
+
     def configure_optimizers(self):
         if self.optimizer.lower() == "adamw":
             optimizer = AdamW
@@ -178,7 +197,15 @@ class ModelWrapper(LightningModule):
         else:
             raise ValueError(f"Unknown optimizer: {self.opt_config['opt']}")
 
-        opt = optimizer(self.model.parameters(), lr=self.lrs_config["initial"], weight_decay=self.lrs_config["weight_decay"])
+        # Default (all runs up to round 2 / Lion cells): ONE parameter group; weight_decay applies to every parameter,
+        # including mamba_ssm's A_log / D / dt_bias (flagged `_no_weight_decay`, which this code never read), norms, biases.
+        # lrs_config.wd_exclude (mamba-tune AdamW cells A1-A3): second group with weight_decay 0 for parameters flagged
+        # `_no_weight_decay`, named A_log / D / dt_bias, or with ndim < 2 (norm weights, biases).
+        # lrs_config.betas (optional): optimizer betas. lrs_config.cycle_momentum (optional, default True as before).
+        kw = {"lr": self.lrs_config["initial"], "weight_decay": self.lrs_config["weight_decay"]}
+        if "betas" in self.lrs_config:
+            kw["betas"] = tuple(float(b) for b in self.lrs_config["betas"])
+        opt = optimizer(self._param_groups(float(self.lrs_config["weight_decay"])), **kw)
 
         if self._warmup_plateau():
             sch = torch.optim.lr_scheduler.ReduceLROnPlateau(
@@ -201,6 +228,7 @@ class ModelWrapper(LightningModule):
                 div_factor=self.lrs_config["max"] / self.lrs_config["initial"],
                 final_div_factor=self.lrs_config["initial"] / self.lrs_config["end"],
                 pct_start=float(self.lrs_config["pct_start"]),
+                cycle_momentum=bool(self.lrs_config.get("cycle_momentum", True)),
             )
             sch = {"scheduler": sch, "interval": "step"}
             return [opt], [sch]
