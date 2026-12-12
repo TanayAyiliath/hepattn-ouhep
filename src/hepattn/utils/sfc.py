@@ -127,13 +127,22 @@ def sfc_field(name: str, eta: Tensor, phi: Tensor, r: Tensor | None = None) -> T
     sfc_band<W>[_sh]   eta-band key, band width W with 'p' for the decimal point (sfc_band0p5),
                        _sh = half-band eta shift and phi rotated by pi (pair it with the unshifted one
                        in a multi-order encoder: the pair covers both band edges and the phi seam)
+                       _cp1 / _cm1 / _cp0p5 ...: phi corrected to the origin for a q/pT hypothesis of
+                       +1 / -1 / +0.5 per GeV (needs r in metres). Useful for the full detector (strips),
+                       where low-pT tracks drift ~0.3/pT rad in phi.
     sfc_hilbert<B>     isotropic Hilbert curve over (eta, phi) with 2^B cells per side
     sfc_zorder<B>      Z-order curve over (eta, phi)
     """
     body = name.removeprefix("sfc_")
     if body.startswith("band"):
-        w, _, sh = body[4:].partition("_")
-        is_sh = sh == "sh"
+        w, *opts = body[4:].split("_")
+        is_sh = "sh" in opts
+        curv = [o for o in opts if o.startswith("c")]
+        if curv:  # curvature-corrected phi for a q/pT hypothesis, e.g. _cp1 (+1/GeV), _cm0p5 (-0.5/GeV)
+            assert r is not None, "curvature-corrected SFC keys need r (in metres)"
+            c = curv[0][1:]
+            qopt = (-1 if c[0] == "m" else 1) * float(c[1:].replace("p", "."))
+            phi = curvature_phi(phi, r, qopt)
         return band_key(eta, phi, float(w.replace("p", ".")), shift=0.5 if is_sh else 0.0, phi_rot=math.pi if is_sh else 0.0)
     if body.startswith("hilbert"):
         return sfc_key(eta, phi, curve="hilbert", bits=int(body[7:] or 7)).double()

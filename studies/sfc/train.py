@@ -207,6 +207,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n_train", type=int, default=36)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--task", default="cluster", help="cluster (metric learning + DBSCAN) or qpt (per-hit q/pT regression)")
     a = ap.parse_args()
     torch.manual_seed(a.seed)
     rng = np.random.default_rng(a.seed)
@@ -215,6 +216,8 @@ def main():
     evs = {i: load_sample_parquet(ROOT, i) for i in ids}
     tr_ids, te_ids = ids[: a.n_train], ids[-9:]
     test = [prepare(evs[i], orders) for i in te_ids]
+    if a.task == "qpt":
+        return run_qpt(a, orders, evs, tr_ids, te_ids, rng)
     net = Net(len(orders), a.mixer, layers=a.layers, block=a.block)
     opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
     steps = a.epochs * len(tr_ids)
@@ -253,6 +256,81 @@ def main():
            "all_eps": {str(k): v for k, v in res.items()}, "time_s": time.time() - t0, "hist": hist}
     print(json.dumps({k: v for k, v in out.items() if k != "hist"}))
     with open("results.jsonl", "a") as f:
+        f.write(json.dumps(out) + "\n")
+
+
+def qpt_target(ev):
+    """q/pT of the hit's particle (1/GeV), 0 for noise; plus a validity mask."""
+    v = (ev.particle_id != 0).to_numpy()
+    y = np.where(v, ev.q.fillna(0) / ev.pt.fillna(1), 0).astype(np.float32)
+    return torch.from_numpy(y), torch.from_numpy(v)
+
+
+def run_qpt(a, orders, evs, tr_ids, te_ids, rng):
+    """Probe: a single hit cannot know its track's curvature; the encoder must gather the other
+    hits of the track inside its window/recurrence. Lower error = better context = better order."""
+    net = Net(len(orders), a.mixer, layers=a.layers, block=a.block, out=1)
+    net.head = nn.Linear(64, 1)
+    opt = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, 2e-3, total_steps=a.epochs * len(tr_ids))
+
+    def predict(b):
+        h = net.emb(b["x"])
+        for i, (mix, ff, ln) in enumerate(zip(net.mix, net.ff, net.ln)):
+            p = b["perms"][i % len(b["perms"])]
+            z = ln(h + net.order_tok[i % len(b["perms"])])
+            if net.mixer == "none":
+                h = h + mix(z)
+            else:
+                inv = torch.empty_like(p)
+                inv[p] = torch.arange(len(p))
+                h = h + mix(z[p])[inv]
+            h = h + ff(h)
+        return net.head(h).squeeze(-1)
+
+    t0 = time.time()
+    test = []
+    for i in te_ids:
+        b = prepare(evs[i], orders)
+        b["y"], b["v"] = qpt_target(evs[i])
+        test.append(b)
+    hist = []
+    for ep in range(a.epochs):
+        net.train()
+        tot = 0
+        for i in rng.permutation(tr_ids):
+            ev = augment(evs[i], rng)
+            b = prepare(ev, orders)
+            y, v = qpt_target(ev)
+            loss = F.smooth_l1_loss(predict(b)[v], y[v], beta=0.1)
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+            opt.step()
+            sched.step()
+            tot += loss.item()
+        net.eval()
+        with torch.no_grad():
+            vl = np.mean([F.smooth_l1_loss(predict(b)[b["v"]], b["y"][b["v"]], beta=0.1).item() for b in test])
+        hist.append((ep, tot / len(tr_ids), vl))
+        print(f"ep {ep} train {tot / len(tr_ids):.4f} val {vl:.4f} t {time.time() - t0:.0f}s", flush=True)
+    with torch.no_grad():
+        err, pts, sgn = [], [], []
+        for b in test:
+            p = predict(b)[b["v"]].numpy()
+            y = b["y"][b["v"]].numpy()
+            err.append(np.abs(p - y))
+            sgn.append(np.sign(p) == np.sign(y))
+            pts.append(b["pt"][b["v"].numpy()])
+    err, pts, sgn = np.concatenate(err), np.concatenate(pts), np.concatenate(sgn)
+    bins = pd.cut(pts, [0.6, 1, 2, 4, 1e9])
+    by = pd.DataFrame({"e": err, "s": sgn, "b": bins}).groupby("b", observed=False)
+    out = {"task": "qpt", "order": a.order, "block": a.block, "mixer": a.mixer, "layers": a.layers, "seed": a.seed, "epochs": a.epochs,
+           "val_loss": hist[-1][2], "qpt_MAE": float(err.mean()), "qpt_medAE": float(np.median(err)), "charge_acc": float(sgn.mean()),
+           "MAE_by_pt[0.6,1,2,4,inf]": by.e.mean().round(4).tolist(), "chargeacc_by_pt": by.s.mean().round(3).tolist(),
+           "time_s": time.time() - t0, "hist": hist}
+    print(json.dumps({k: v for k, v in out.items() if k != "hist"}))
+    with open("results_qpt.jsonl", "a") as f:
         f.write(json.dumps(out) + "\n")
 
 
