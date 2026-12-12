@@ -101,17 +101,20 @@ def curvature_phi(phi: Tensor, r: Tensor, qopt: float, b_field: float = 2.0) -> 
     return torch.remainder(phi + torch.asin(arg) + math.pi, 2 * math.pi) - math.pi
 
 
-def band_key(eta: Tensor, phi: Tensor, width: float = 0.5, shift: float = 0.0, eta_max: float = 4.0, snake: bool = True) -> Tensor:
+def band_key(
+    eta: Tensor, phi: Tensor, width: float = 0.5, shift: float = 0.0, eta_max: float = 4.0, snake: bool = True, phi_rot: float = 0.0
+) -> Tensor:
     """Eta-band ("anisotropic raster") key: hits are grouped into eta bands of `width`, and
     ordered by phi inside each band. `shift` (in units of the band width) offsets the band
     edges, so two orders with shift 0 and 0.5 cover each other's band edges. With `snake`,
-    odd bands run in -phi so consecutive bands join. Returns a float64 key in [0, 2*n_bands).
+    odd bands run in -phi so consecutive bands join. `phi_rot` rotates phi first, which moves the
+    phi = +-pi seam inside each band (use pi for the shifted partner order). Returns a float64 key.
 
     Motivation (study in studies/sfc): pixel tracks are short in phi but smeared in hit eta by the
     vertex z spread, so a curve that is fine in eta and long in phi keeps a track's hits together.
     """
     eta = eta.double() + shift * width + eta_max
-    phi = phi.double()
+    phi = torch.remainder(phi.double() + phi_rot + math.pi, 2 * math.pi) - math.pi
     band = torch.floor(eta / width)
     p = (phi + math.pi) / (2 * math.pi)
     if snake:
@@ -122,14 +125,16 @@ def band_key(eta: Tensor, phi: Tensor, width: float = 0.5, shift: float = 0.0, e
 def sfc_field(name: str, eta: Tensor, phi: Tensor, r: Tensor | None = None) -> Tensor:
     """Compute a named SFC sort field. Names (as used in data configs):
     sfc_band<W>[_sh]   eta-band key, band width W with 'p' for the decimal point (sfc_band0p5),
-                       _sh = half-band shift (pair it with the unshifted one in a multi-order encoder)
+                       _sh = half-band eta shift and phi rotated by pi (pair it with the unshifted one
+                       in a multi-order encoder: the pair covers both band edges and the phi seam)
     sfc_hilbert<B>     isotropic Hilbert curve over (eta, phi) with 2^B cells per side
     sfc_zorder<B>      Z-order curve over (eta, phi)
     """
     body = name.removeprefix("sfc_")
     if body.startswith("band"):
         w, _, sh = body[4:].partition("_")
-        return band_key(eta, phi, float(w.replace("p", ".")), 0.5 if sh == "sh" else 0.0)
+        is_sh = sh == "sh"
+        return band_key(eta, phi, float(w.replace("p", ".")), shift=0.5 if is_sh else 0.0, phi_rot=math.pi if is_sh else 0.0)
     if body.startswith("hilbert"):
         return sfc_key(eta, phi, curve="hilbert", bits=int(body[7:] or 7)).double()
     if body.startswith("zorder"):
