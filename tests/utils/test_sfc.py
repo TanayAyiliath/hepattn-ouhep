@@ -73,13 +73,48 @@ def test_curvature_phi_lines_up_a_helix():
 HAS_GPU = torch.cuda.is_available()
 
 
-def _enc(windowed):
+def _enc(windowed, wrap=True):
     if windowed:
-        return Encoder(num_layers=2, dim=64, attn_type="flash", window_size=4, window_wrap=True).cuda().half().eval()
+        return Encoder(num_layers=2, dim=64, attn_type="flash", window_size=4, window_wrap=wrap).cuda().half().eval()
     return Encoder(num_layers=2, dim=16, attn_type="torch").eval()
 
 
-@pytest.mark.parametrize("windowed", [False, pytest.param(True, marks=[pytest.mark.gpu, pytest.mark.skipif(not HAS_GPU, reason="needs GPU")])])
+@pytest.mark.gpu
+@pytest.mark.skipif(not HAS_GPU, reason="needs GPU")
+def test_multi_order_flash_no_wrap_matches_single_order():
+    """Flash sliding window without wrap (the setting of the band / Hilbert runs): multi-order with two identical
+    orders must equal the single-order path at every token."""
+    torch.manual_seed(0)
+    enc = _enc(True, wrap=False)
+    x = torch.randn(1, 32, enc.dim, device="cuda", dtype=torch.half)
+    key = torch.rand(1, 32, device="cuda")
+    with torch.no_grad():
+        y1 = enc(x, x_sort_value=key)
+        y2 = enc(x, x_sort_value=torch.stack([key, key], -1))
+    torch.testing.assert_close(y1, y2, rtol=2e-3, atol=2e-3)
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not HAS_GPU, reason="needs GPU")
+def test_multi_order_flash_wrap_differs_only_at_the_seam():
+    """With window_wrap the two paths differ by design near the sequence ends: the single-order path pads the wrapped
+    copies once before all layers (the copies are then updated as separate tokens with truncated context), while the
+    multi-order path re-wraps from the real tokens in every layer (an exact circular window). Layer 1 is identical, so
+    with 2 layers only tokens within window/2 of either end (in sorted order) can differ."""
+    torch.manual_seed(0)
+    enc = _enc(True, wrap=True)
+    n, h = 32, enc.window_size // 2
+    x = torch.randn(1, n, enc.dim, device="cuda", dtype=torch.half)
+    key = torch.rand(1, n, device="cuda")
+    with torch.no_grad():
+        y1 = enc(x, x_sort_value=key)
+        y2 = enc(x, x_sort_value=torch.stack([key, key], -1))
+    rank = torch.argsort(torch.argsort(key, dim=-1, stable=True), dim=-1)[0]  # position of each token in sorted order
+    interior = (rank >= h) & (rank < n - h)
+    torch.testing.assert_close(y1[:, interior], y2[:, interior], rtol=2e-3, atol=2e-3)
+
+
+@pytest.mark.parametrize("windowed", [False])  # flash: see the two tests above (wrap changes the seam semantics)
 def test_multi_order_encoder_matches_single_order(windowed):
     """With two identical orders, the multi-order path must equal the single-order path."""
     torch.manual_seed(0)
