@@ -207,6 +207,10 @@ class Encoder(nn.Module):
             self.attn_type = layer.attn.fn.set_backend(self.attn_type)
 
     def forward(self, x: Tensor, x_sort_value: Tensor | None = None, kv_mask: Tensor | None = None, **kwargs) -> Tensor:
+        if x_sort_value is not None and x_sort_value.ndim == x.ndim and x_sort_value.shape[-1] > 1:
+            return self._forward_multi_order(x, x_sort_value, kv_mask, **kwargs)
+        if x_sort_value is not None and x_sort_value.ndim == x.ndim:
+            x_sort_value = x_sort_value[..., 0]
         batch_size = x.shape[0]
         seq_len = x.shape[-2]
 
@@ -283,6 +287,46 @@ class Encoder(nn.Module):
             x_unsort_idx = torch.argsort(x_sort_idx, dim=-1)
             x = torch.gather(x, -2, x_unsort_idx.unsqueeze(-1).expand_as(x))
 
+        return x
+
+
+    def _init_mask(self, x: Tensor, seq_len: int):
+        if self.mask_mod is None and self.attn_type != "flash" and self.window_size:
+            self.seq_len = torch.tensor([1], device=x.device)
+            self.mask_mod = (
+                sliding_window_mask(self.window_size) if not self.window_wrap else sliding_window_mask_wrapped(self.window_size, self.seq_len)
+            )
+        attn_mask = None
+        if self.attn_type == "torch" and self.mask_mod:
+            attn_mask = create_mask(self.mask_mod, 1, 1, seq_len, seq_len, device=str(x.device))
+        elif self.attn_type == "flex" and self.mask_mod:
+            self.seq_len[0] = seq_len
+            attn_mask = create_block_mask(self.mask_mod, B=None, H=None, Q_LEN=seq_len, KV_LEN=seq_len, device=str(x.device))
+        return attn_mask
+
+    def _forward_multi_order(self, x: Tensor, x_sort_value: Tensor, kv_mask: Tensor | None = None, **kwargs) -> Tensor:
+        """Multi-order encoder: layer i sees the tokens sorted by x_sort_value[..., i % n_orders].
+
+        Each layer re-serialises the sequence (PTv3 / PointMamba style), so a sliding window
+        covers different neighbourhoods in different layers. Tokens are returned in input order.
+        """
+        assert self.register_tokens is None, "Multi-order sorting does not support register tokens."
+        assert self.attn_type != "flash-varlen", "Multi-order sorting does not support flash-varlen."
+        assert not self.value_residual, "Multi-order sorting does not support value_residual (values are order dependent)."
+        n_orders = x_sort_value.shape[-1]
+        sort_idx = torch.argsort(x_sort_value, dim=-2)  # (batch, seq, n_orders)
+        attn_mask = self._init_mask(x, x.shape[-2])
+        wrap = self.attn_type == "flash" and self.window_wrap
+        for i, layer in enumerate(self.layers):
+            idx = sort_idx[..., i % n_orders]
+            xs = torch.gather(x, -2, idx.unsqueeze(-1).expand_as(x))
+            kvm = torch.gather(kv_mask, -1, idx) if kv_mask is not None else None
+            if wrap:
+                xs = torch.cat([xs[:, -self.window_size // 2 :], xs, xs[:, : self.window_size // 2]], dim=1)
+            xs = layer(xs, attn_mask=attn_mask, score_mod=self.score_mod, initial_values=None, kv_mask=kvm, **kwargs)
+            if wrap:
+                xs = xs[:, self.window_size // 2 : -self.window_size // 2]
+            x = torch.empty_like(xs).scatter_(-2, idx.unsqueeze(-1).expand_as(xs), xs)
         return x
 
 

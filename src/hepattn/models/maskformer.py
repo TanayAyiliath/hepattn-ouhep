@@ -18,7 +18,7 @@ class MaskFormer(nn.Module):
         target_object: str = "particle",
         pooling: nn.Module | None = None,
         matcher: nn.Module | None = None,
-        input_sort_field: str | None = None,
+        input_sort_field: str | list[str] | None = None,
         sorter: nn.Module | None = None,
         unified_decoding: bool = False,
         dynamic_query_source: str = "hit",
@@ -37,6 +37,8 @@ class MaskFormer(nn.Module):
             pooling: An optional pooling module used to aggregate features from the input constituents.
             matcher: A module used to match predictions to targets (e.g., using the Hungarian algorithm) for loss computation.
             input_sort_field: An optional key used to sort the input constituents (e.g., for windowed attention).
+                A list of keys gives a multi-order encoder: layer i uses the order of key i % len(list)
+                (e.g. two half-shifted eta-band space-filling orders, see hepattn.utils.sfc).
             sorter: An optional sorter module used to reorder input constituents before processing.
             unified_decoding: If True, inputs remain merged for task processing instead of being unmerged after encoding.
             dynamic_query_source: Name of the input type to use as the source for dynamic query initialization (default: "hit").
@@ -61,6 +63,7 @@ class MaskFormer(nn.Module):
 
         assert not (input_sort_field and sorter), "Cannot specify both input_sort_field and sorter."
         self.input_sort_field = input_sort_field
+        self._sort_fields = [input_sort_field] if isinstance(input_sort_field, str) else list(input_sort_field or [])
         self.sorter = sorter
         if self.sorter is not None:
             self.sorter.input_names = self.input_names
@@ -113,9 +116,8 @@ class MaskFormer(nn.Module):
 
         # LEGACY. TODO: remove
         if self.input_sort_field and not self.sorter:
-            x[f"key_{self.input_sort_field}"] = torch.concatenate(
-                [inputs[input_name + "_" + self.input_sort_field] for input_name in self.input_names], dim=-1
-            )
+            for sort_field in self._sort_fields:
+                x[f"key_{sort_field}"] = torch.concatenate([inputs[input_name + "_" + sort_field] for input_name in self.input_names], dim=-1)
 
         # Dedicated sorting step before encoder
         if self.sorter is not None:
@@ -128,7 +130,12 @@ class MaskFormer(nn.Module):
             x = self.sorter.sort_inputs(x)
 
         # Pass merged input constituents through the encoder
-        x_sort_value = x.get(f"key_{self.input_sort_field}") if self.sorter is None else None
+        x_sort_value = None
+        if self.sorter is None and self.input_sort_field:
+            if len(self._sort_fields) == 1:
+                x_sort_value = x.get(f"key_{self._sort_fields[0]}")
+            else:  # (batch, seq, n_orders): multi-order encoder
+                x_sort_value = torch.stack([x[f"key_{f}"] for f in self._sort_fields], dim=-1)
         x["key_embed"] = self.encoder(x["key_embed"], x_sort_value=x_sort_value, kv_mask=x.get("key_valid"))
 
         # Keep dynamic query initialization compatible with unified decoding by ensuring

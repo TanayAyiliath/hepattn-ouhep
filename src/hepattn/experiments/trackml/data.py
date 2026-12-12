@@ -8,6 +8,8 @@ from lightning import LightningDataModule
 from lightning.pytorch.utilities.rank_zero import rank_zero_info
 from torch.utils.data import DataLoader, Dataset
 
+from hepattn.utils.sfc import sfc_field
+
 
 def is_valid_file(path):
     path = Path(path)
@@ -130,7 +132,9 @@ class TrackMLDataset(Dataset):
             targets[f"{feature}_valid"] = inputs[f"{feature}_valid"]
 
             for field in fields:
-                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].values).unsqueeze(0).half()
+                # SFC sort keys must keep fp32 precision (half has ~2k distinct values per band -> sort ties)
+                dtype = torch.float32 if field.startswith("sfc_") else torch.half
+                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].values).unsqueeze(0).to(dtype)
 
         # Create the targets for whether a particle slot is used or not
         if num_particles > self.event_max_num_particles:
@@ -196,6 +200,10 @@ class TrackMLDataset(Dataset):
         hits["phi"] = np.arctan2(hits["y"], hits["x"])
         hits["eta"] = -np.log(np.tan(hits["theta"] / 2))
         hits["u"] = hits["x"] / (hits["x"] ** 2 + hits["y"] ** 2)
+
+        # Space-filling-curve sort keys requested as input fields (e.g. sfc_band0p5, sfc_band0p5_sh)
+        for sfc_name in {f for fields in self.inputs.values() for f in fields if f.startswith("sfc_")}:
+            hits[sfc_name] = sfc_field(sfc_name, torch.from_numpy(hits["eta"].to_numpy()), torch.from_numpy(hits["phi"].to_numpy())).numpy()
         hits["v"] = hits["y"] / (hits["x"] ** 2 + hits["y"] ** 2)
 
         # Add extra particle fields
