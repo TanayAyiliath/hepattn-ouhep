@@ -138,6 +138,13 @@ class ModelWrapper(LightningModule):
                 for param_group in optimizer.param_groups:
                     param_group["lr"] = self.lrs_config["initial"]
 
+    def on_validation_epoch_end(self) -> None:
+        # lrs_config.stop_after_epochs (optional): stop after N completed epochs (validation of the last one included)
+        # while the LR schedule keeps the length of the full max_epochs run, so epoch k matches a full run's epoch k.
+        n = self.lrs_config.get("stop_after_epochs")
+        if n and not self.trainer.sanity_checking and self.trainer.current_epoch + 1 >= int(n):
+            self.trainer.should_stop = True  # every rank
+
     def configure_optimizers(self):
         if self.optimizer.lower() == "adamw":
             optimizer = AdamW
@@ -153,7 +160,9 @@ class ModelWrapper(LightningModule):
             sch = torch.optim.lr_scheduler.OneCycleLR(
                 opt,
                 max_lr=self.lrs_config["max"],
-                total_steps=self.trainer.estimated_stepping_batches,
+                # lrs_config.total_steps (optional): fixed schedule length, e.g. a pre-flight with limit_train_batches
+                # that must follow the full run's LR at its first steps. Default: the trainer's estimate.
+                total_steps=int(self.lrs_config.get("total_steps") or self.trainer.estimated_stepping_batches),
                 div_factor=self.lrs_config["max"] / self.lrs_config["initial"],
                 final_div_factor=self.lrs_config["initial"] / self.lrs_config["end"],
                 pct_start=float(self.lrs_config["pct_start"]),
