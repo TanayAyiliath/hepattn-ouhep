@@ -62,6 +62,14 @@ class CLI(LightningCLI):
             help="Precision setting for float32 matrix multiplications.",
         )
 
+        parser.add_argument(
+            "--init_seed",
+            type=int | None,
+            default=None,
+            help="Seed for model weight initialisation only. Default None: init follows seed_everything (unchanged). "
+            "Data order: data.data_seed (TrackMLDataModule). Everything else keeps seed_everything.",
+        )
+
         parser.link_arguments("name", "model.name")
         parser.link_arguments("name", "trainer.logger.init_args.name")
 
@@ -115,6 +123,29 @@ class CLI(LightningCLI):
         # Set the matmul precision
         if sc.get("matmul_precision"):
             torch.set_float32_matmul_precision(sc["matmul_precision"])
+
+    def instantiate_classes(self) -> None:
+        """With init_seed set, seed the RNGs with it only while the classes (model weights) are built, then re-seed
+        with seed_everything so everything after init keeps its usual seed. init_seed == seed_everything reproduces the
+        default exactly: seed_everything(s) -> init -> (DDP reset_seed re-seeds with s before training anyway).
+        """
+        sc = self.config[self.subcommand] if self.subcommand else self.config
+        init_seed, seed = sc.get("init_seed"), sc.get("seed_everything")
+        if init_seed is None:
+            super().instantiate_classes()
+        else:
+            from lightning.fabric.utilities.seed import seed_everything  # noqa: PLC0415
+
+            seed_everything(init_seed, verbose=False)
+            super().instantiate_classes()
+            if isinstance(seed, int) and not isinstance(seed, bool):
+                seed_everything(seed, verbose=False)
+            print(f"init_seed={init_seed}: model built with seed {init_seed}; RNGs re-seeded with seed_everything={seed}")
+        m = getattr(self, "model", None)
+        if m is not None:
+            with torch.no_grad():
+                cs = sum(float(p.double().abs().sum()) for p in m.parameters())
+            print(f"init checksum (sum |param| over {sum(1 for _ in m.parameters())} tensors): {cs:.10e}")
 
     def after_instantiate_classes(self) -> None:
         sc = self.config[self.subcommand]

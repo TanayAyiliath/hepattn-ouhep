@@ -7,7 +7,7 @@ import pandas as pd
 import torch
 from lightning import LightningDataModule
 from lightning.pytorch.utilities.rank_zero import rank_zero_info
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import DataLoader, Dataset, DistributedSampler
 
 
 def is_valid_file(path):
@@ -359,9 +359,13 @@ class TrackMLDataModule(LightningDataModule):
         hit_eval_train: str | None = None,
         hit_eval_val: str | None = None,
         hit_eval_test: str | None = None,
+        data_seed: int | None = None,
         **kwargs,
     ):
         super().__init__()
+
+        # Seed of the training-set shuffle only (None: Lightning's default, DistributedSampler seed = seed_everything).
+        self.data_seed = data_seed
 
         self.train_dir = train_dir
         self.val_dir = val_dir
@@ -421,7 +425,18 @@ class TrackMLDataModule(LightningDataModule):
         )
 
     def train_dataloader(self):
-        return self.get_dataloader(dataset=self.train_dataset, stage="fit", shuffle=True)
+        if self.data_seed is None:
+            return self.get_dataloader(dataset=self.train_dataset, stage="fit", shuffle=True)
+        # Same sampler Lightning would inject (DistributedSampler, shuffle, drop_last False, set_epoch each epoch) but
+        # seeded with data_seed; Lightning leaves a DistributedSampler in place. data_seed == seed_everything -> same order.
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            sampler = DistributedSampler(self.train_dataset, shuffle=True, seed=self.data_seed)
+            rank_zero_info(f"train order: DistributedSampler(seed={self.data_seed}, replicas={sampler.num_replicas})")
+            return DataLoader(self.train_dataset, batch_size=None, sampler=sampler, num_workers=self.num_workers, pin_memory=self.pin_memory)
+        g = torch.Generator()
+        g.manual_seed(self.data_seed)
+        rank_zero_info(f"train order: RandomSampler(generator seed={self.data_seed})")
+        return DataLoader(self.train_dataset, batch_size=None, shuffle=True, generator=g, num_workers=self.num_workers, pin_memory=self.pin_memory)
 
     def val_dataloader(self):
         return self.get_dataloader(dataset=self.val_dataset, stage="test", shuffle=False)
