@@ -1,3 +1,4 @@
+import warnings
 from pathlib import Path
 
 import h5py
@@ -38,8 +39,20 @@ class TrackMLDataset(Dataset):
         hit_filter_threshold: float = 0.1,
         include_paper_eval_targets: bool = False,
         dummy_data: bool = False,
+        input_dtype: str = "float16",
+        feature_clip: dict | None = None,
+        strict_finite_inputs: bool = False,
     ):
         super().__init__()
+
+        # Ported from mamba-tune (760249d, 7cef1ad). Defaults = upstream behaviour.
+        # input_dtype: upstream hard-casts inputs to fp16; float32 keeps phi distinct (fewer sort ties, see Encoder).
+        self.input_dtype = getattr(torch, input_dtype)
+        # feature_clip: optional per-field clip of |value| at load time, before the dtype cast, e.g. {"charge_frac": 1.0}
+        # (two train_1 hits have raw TrackML charge_frac of 5.6e5 / 7.2e5 > fp16 max -> inf).
+        self.feature_clip = dict(feature_clip) if feature_clip else {}
+        # After the cast every float input is checked for inf/NaN: warn (default) or raise (strict_finite_inputs=True).
+        self.strict_finite_inputs = strict_finite_inputs
 
         # Store dummy_data flag
         self.dummy_data = dummy_data
@@ -187,7 +200,18 @@ class TrackMLDataset(Dataset):
             targets[f"{feature}_valid"] = inputs[f"{feature}_valid"]
 
             for field in fields:
-                inputs[f"{feature}_{field}"] = torch.from_numpy(feature_hits[field].to_numpy(copy=True)).unsqueeze(0).half()
+                raw = feature_hits[field].to_numpy(copy=True)
+                cast = torch.from_numpy(raw).unsqueeze(0).to(self.input_dtype)
+                if cast.is_floating_point() and not torch.isfinite(cast).all():
+                    n_bad = int((~torch.isfinite(cast)).sum())
+                    msg = (
+                        f"Non-finite input after cast to {self.input_dtype}: event {self.event_names[idx]} field {feature}_{field}: "
+                        f"{n_bad} of {cast.numel()} values, raw max |x| = {float(np.nanmax(np.abs(raw))):.6g}"
+                    )
+                    if self.strict_finite_inputs:
+                        raise ValueError(msg)
+                    warnings.warn(msg, stacklevel=1)
+                inputs[f"{feature}_{field}"] = cast
 
         # Create the targets for whether a particle slot is used or not
         if num_particles > self.event_max_num_particles:
@@ -289,6 +313,10 @@ class TrackMLDataset(Dataset):
         particles["sintheta"] = np.sin(particles["theta"])
         particles["cosphi"] = np.cos(particles["phi"])
         particles["sinphi"] = np.sin(particles["phi"])
+        # Optional clip of input fields (feature_clip), before any dtype cast
+        for field, limit in self.feature_clip.items():
+            hits[field] = hits[field].clip(lower=-limit, upper=limit)
+
         paper_parts = particles.copy()
         prefilter_hit_counts = hits["particle_id"].value_counts()
         paper_parts["n_hits"] = paper_parts["particle_id"].map(prefilter_hit_counts).fillna(0).astype(np.int64)
