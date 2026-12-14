@@ -40,6 +40,10 @@ def get_best_epoch(config_path: Path) -> Path:
     if len(ckpts) == 0:
         raise FileNotFoundError(f"No checkpoints found in {ckpt_dir.resolve()!r}")
     exp = r"(?<=loss=)(?:(?:\d+(?:\.\d*)?|\.\d+))"
+    # Skip checkpoints whose val_loss is nan/inf (regex only matches finite numbers)
+    ckpts = [c for c in ckpts if re.findall(exp, Path(c).name)]
+    if len(ckpts) == 0:
+        raise FileNotFoundError(f"No checkpoints with a finite val_loss in {ckpt_dir.resolve()!r}")
     losses = [float(re.findall(exp, Path(ckpt).name)[0]) for ckpt in ckpts]
     ckpt = ckpts[np.argmin(losses)]
     print(f"Using checkpoint {ckpt.resolve()!r}")
@@ -116,6 +120,8 @@ class CLI(LightningCLI):
         sc = self.config[self.subcommand]
 
         if self.subcommand == "test":
+            if sc["ckpt_path"] == "":
+                raise ValueError("--ckpt_path was passed but is empty (upstream wrapper failed to pick a checkpoint?)")
             ckpt_path = sc["ckpt_path"] or get_best_epoch(Path(sc["config"][0].relative))
             # Workaround to store ckpt dir for prediction writer since trainer.ckpt_path gets set to none somewhere
             # TODO: Figure out what causes trainer.ckpt_path to be set to none
