@@ -14,10 +14,11 @@ both models through the same code. Each new option defaults to upstream behaviou
 | af46d52 | `lrs_config.total_steps` / `stop_after_epochs` (unset = upstream) | 20-step pre-flights that follow the full run's LR; staged stops. Not set in cmp-*.yaml | 50e4407 | both (pre-flight only) |
 | cd0ae48 | `scripts/mamba/`: mdiag (TrackDiag, MemProbe, EncDecTimer), tunediag.LossCSV, hepdiag, check_steps, cfgdiff, epoch_diag, lib.sh | loss logging (per-step loss / LR / grad norm), steps.csv heartbeat for the 20-min stall watchdog, memory and encoder/decoder timing. Callbacks only, no model code | 6e9b0a0, 571a0fc, 50e4407, 885f997 | both |
 | 102c634 | `tests/test_pix06_fixes.py` | tests for c28d24c (NaN costs on every solver / backend), c272031 (stable sort with ties), 98228d9 (defaults) | new | - |
+| 72fd033 | `callbacks.StepCheckpoint` (last.ckpt every N optimizer steps, nothing else), `tests/callbacks/test_step_checkpoint.py`; both cmp configs use N = 500 | T 2026-12-13: stop at short notice on ouhep_gpu loses <= 500 steps; the test checks a mid-epoch resume continues at the saved step / batch with no extra steps | new | both |
 
 Config-level fixes (cmp-attn.yaml = cmp-mamba.yaml outside the encoder): `num_workers: 0` (fork deadlock),
 `input_dtype: float32`, `feature_clip: {charge_frac: 1.0}`, EarlyStopping `check_finite` (NaN guard),
-Checkpoint `save_last: true`, logging callbacks. See PIX06_DIFF.md.
+Checkpoint `save_last: true`, StepCheckpoint every 500 steps, logging callbacks. See PIX06_DIFF.md.
 
 Outside the code (job scripts, same for both): thread cap (OMP/MKL/OPENBLAS/NUMEXPR = cpus-per-task;
 `torch.set_num_threads` in research-log `pyboot/sitecustomize.py`), node load logged at start, 20-min stall watchdog.
@@ -46,3 +47,7 @@ One pytest process per test file, on 454d879 (BASE, unmodified) and pix06-cmp 10
   - `tests/matching/test_solvers.py` segfaults at `test_lap1015[150]` inside pytest on the GPU node.
 - On the login node, `lap_late` and `lap_early` both solve all the test's square sizes (100-2450) and match scipy. The matcher registers only `lap_late`, which ran the 3000-step Pix0.6 pilot without a crash.
 - Logs: /ourdisk/hpc/ouhep/tanay/dont_archive/pix06cmp/unittest/102c634/{BASE,HEAD}/.
+
+## Unit tests after 72fd033 (2026-12-13)
+72fd033 adds one class (`StepCheckpoint`, used only through the cmp configs) and its test; no existing code changed.
+`tests/callbacks/test_step_checkpoint.py` PASS (login node, CPU). The full suite was not re-run (36920085 covers all other code).

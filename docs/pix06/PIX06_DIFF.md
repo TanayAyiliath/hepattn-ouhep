@@ -9,9 +9,9 @@ paper resolved with the unmodified paper code (detached 454d879), ours with pix0
 
 | file | sha256 |
 |---|---|
-| cmp-attn.yaml | 9c397dfa8c54466e5a9837e14abaf819caad1705cee5230f27b9bc3f92e849ff |
-| cmp-mamba.yaml | be1e3226bb8214503b7c4c6d178bc3379bec92c8126cf71263d485080a0cf434 |
-| resolved paper / attn / mamba | deec8481... / cdd6319c... / a277b896... (`~/research-log/tune/pix06cmp/resolved_*.yaml`) |
+| cmp-attn.yaml | 755c1285e63e8f42225332159db352c6928dcfa83c88fb6f7780db27ba2f91f5 (Part A: 9c397dfa...) |
+| cmp-mamba.yaml | 8b84328ab38a59e2b7473d60176839ad59c85b7a13ac869b58edd77b8c3e59fc (Part A: be1e3226...) |
+| resolved paper / attn / mamba | deec8481... / 27fdba5a... / c0cf9e06... (Part A: cdd6319c... / a277b896..., before StepCheckpoint) (`~/research-log/tune/pix06cmp/resolved_*.yaml`) |
 
 ## (i) cmp-attn vs cmp-mamba: encoder block only
 All 18 differing resolved keys are under `model.model.init_args.encoder`. The raw YAML files differ only in the
@@ -48,7 +48,7 @@ Encoder parameters (built from the resolved configs, CPU):
 Everything outside the encoder (input net, posenc, decoder, tasks) is the same module tree in both models.
 
 ## (ii) cmp-attn vs the paper config
-33 differing resolved keys (all apply identically to cmp-mamba):
+35 differing resolved keys (all apply identically to cmp-mamba; 33 at Part A, +2 for StepCheckpoint on 2026-12-13):
 
 | key(s) | paper | cmp-attn | reason |
 |---|---|---|---|
@@ -62,6 +62,7 @@ Everything outside the encoder (input net, posenc, decoder, tasks) is the same m
 | `trainer.devices` | 1 | 2 | **known deviation, T decision 2026-12-13**: see Training setup |
 | `trainer.strategy` | auto | ddp | with 2 devices |
 | `trainer.callbacks[Checkpoint].save_last` | (forced off) | true | last.ckpt for the resume slots (48 h limit); save_top_k -1 as upstream |
+| `trainer.callbacks[StepCheckpoint]` (added, 2 keys) | - | every_n_train_steps 500 | T 2026-12-13: overwrite last.ckpt every 500 steps so a run on shared ouhep_gpu nodes can be stopped at short notice (loses <= 500 steps); saves nothing else. A mid-epoch resume keeps step / batch counters (LR schedule unchanged); that epoch re-draws its remaining batches from the start of its sampler order (loader not resumable) |
 | `trainer.callbacks[EarlyStopping]` (added) | - | monitor val/loss, check_finite true, patience 1000 | NaN guard: stops on a non-finite val loss, never on a plateau |
 | `trainer.callbacks[TrackDiag / MemProbe / StageLog / LossCSV]` (added) | - | logging only | steps.csv heartbeat (stall watchdog), per-step loss / LR / grad norm, peak memory |
 | `trainer.default_root_dir`, `trainer.logger.init_args.offline_directory` | ./logs/, - | /ourdisk/.../pix06cmp/ | outputs; Comet offline (no API key on the nodes); per run set by the job |
@@ -89,3 +90,7 @@ Code-level fixes (not visible as config keys) are listed in PIX06_PORT.md. They 
 **Known deviation from the paper:** effective batch 2 instead of 1, and half the optimizer steps per epoch at the same
 LR values. Accumulation can only raise the effective batch, so 2-GPU DDP cannot reproduce batch 1. T chose
 2 GPUs, batch 1 per GPU, no accumulation, the paper's LR unchanged, applied identically to attn and Mamba.
+
+**GPUs (T 2026-12-13):** all four fits, their resumes, the test_ext evaluation and the timing run on one GPU type,
+RTX Pro 6000 Blackwell (2 per node; `gpu` c1091-c1093, `ouhep_gpu` c1089-c1090). At most one of our jobs on ouhep_gpu
+at a time. H100 was the first choice but could not start a 2-GPU job before about 2026-12-16.
