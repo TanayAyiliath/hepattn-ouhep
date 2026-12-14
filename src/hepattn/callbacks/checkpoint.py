@@ -29,3 +29,22 @@ class Checkpoint(ModelCheckpoint):
         metadata = {"epoch": trainer.current_epoch, "dirpath": self.dirpath}
         if self.log_model and trainer.logger:
             trainer.logger.experiment.log_model(name=self.name, file_or_folder=filepath, metadata=metadata)
+
+
+class StepCheckpoint(ModelCheckpoint):
+    """Overwrite <log_dir>/ckpts/last.ckpt every `every_n_train_steps` optimizer steps (pix06-cmp, T 2026-12-13).
+
+    Lets a run on shared nodes be stopped at short notice and resumed with at most `every_n_train_steps` steps lost.
+    Saves nothing else (no top-k, no epoch checkpoints, no logger upload); the epoch-end checkpoints stay with
+    `Checkpoint`, which also writes last.ckpt at each validation end (save_last). Resuming from a mid-epoch last.ckpt
+    keeps Lightning's batch counter, so steps per epoch and the LR schedule are unchanged; the loader is not
+    resumable, so that epoch re-draws its remaining batches from the start of the epoch's sampler order.
+    """
+
+    def __init__(self, every_n_train_steps: int = 500) -> None:
+        super().__init__(monitor=None, save_top_k=0, save_last=True, every_n_train_steps=every_n_train_steps, save_on_train_epoch_end=False)
+
+    def setup(self, trainer: Trainer, pl_module: LightningModule, stage: str) -> None:
+        super().setup(trainer=trainer, pl_module=pl_module, stage=stage)
+        if stage == "fit" and not trainer.fast_dev_run:
+            self.dirpath = str(Path(trainer.log_dir) / "ckpts")

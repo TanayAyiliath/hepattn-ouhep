@@ -114,6 +114,10 @@ trainer:
       init_args:
         monitor: val/loss
         save_last: true  # [CMP] last.ckpt for resumes (48 h limit); save_top_k stays -1 as upstream
+    # [CMP] T 2026-12-13: overwrite last.ckpt every 500 steps (stop at short notice on ouhep_gpu loses <= ~15 min)
+    - class_path: hepattn.callbacks.StepCheckpoint
+      init_args:
+        every_n_train_steps: 500
     - class_path: hepattn.callbacks.PredictionWriter
       init_args:
         write_inputs: false

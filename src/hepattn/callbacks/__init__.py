@@ -1,5 +1,5 @@
 from hepattn.callbacks.attn_mask_logger import AttnMaskLogger
-from hepattn.callbacks.checkpoint import Checkpoint
+from hepattn.callbacks.checkpoint import Checkpoint, StepCheckpoint
 from hepattn.callbacks.compile import Compile
 from hepattn.callbacks.gradient_logger import GradientLoggerCallback
 from hepattn.callbacks.inference_timer import InferenceTimer
@@ -20,6 +20,7 @@ __all__ = [
     "MyThroughputMonitor",
     "PredictionWriter",
     "SaveConfig",
+    "StepCheckpoint",
     "TargetStats",
     "WeightLoggerCallback",
 ]
