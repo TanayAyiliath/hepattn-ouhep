@@ -260,6 +260,10 @@ class Matcher(nn.Module):
     def forward(self, costs, object_valid_mask=None, query_valid_mask=None):
         # Convert costs to numpy on CPU for solver compatibility
         costs = costs.detach().to(torch.float32).cpu().numpy()
+        # NaN guard (ported from mamba-tune 760249d, where it sat in solve_scipy only): empty predicted/true masks give
+        # 0/0 in mask_dice -> NaN, which scipy rejects and lap1015 may mis-solve. Applied here so it covers every solver
+        # (the adaptive check, scipy, lap1015, serial and pool paths). A no-op for finite costs.
+        costs = np.nan_to_num(costs, nan=1e6, posinf=1e6, neginf=-1e6)
 
         if self.adaptive_solver and self.step % self.adaptive_check_interval == 0:
             self.adapt_solver(costs)
