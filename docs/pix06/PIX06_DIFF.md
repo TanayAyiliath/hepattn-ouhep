@@ -94,3 +94,9 @@ LR values. Accumulation can only raise the effective batch, so 2-GPU DDP cannot 
 **GPUs (T 2026-12-13):** all four fits, their resumes, the test_ext evaluation and the timing run on one GPU type,
 RTX Pro 6000 Blackwell (2 per node; `gpu` c1091-c1093, `ouhep_gpu` c1089-c1090). At most one of our jobs on ouhep_gpu
 at a time. H100 was the first choice but could not start a 2-GPU job before about 2026-12-16.
+
+**Paper data counts (added 2026-12-15):** the paper config sets num_train / num_val / num_test = -1 (all files in
+`/share/rcif2/pduckett/data/prepped/{train,val,test}/`, not accessible); the branch has no event lists or split script.
+The paper text gives 8,500 training events; Kaggle train_1-5 holds 8,850 labelled events, so at most ~350 remain for
+val + test. Ours: 7,080 / 885 / 885 (all 8,850; seed 20261210). With the paper's own data, its optimizer steps per
+epoch would be ~8,500 (not the 7,080 "on our train set" above); our 3,540 x 30 = 106,200 steps are ~42% of its ~255k.

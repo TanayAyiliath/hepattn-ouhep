@@ -51,3 +51,10 @@ One pytest process per test file, on 454d879 (BASE, unmodified) and pix06-cmp 10
 ## Unit tests after 72fd033 (2026-12-13)
 72fd033 adds one class (`StepCheckpoint`, used only through the cmp configs) and its test; no existing code changed.
 `tests/callbacks/test_step_checkpoint.py` PASS (login node, CPU). The full suite was not re-run (36920085 covers all other code).
+
+## 33672ce (2026-12-15): opt-in AdamW support for the optimised-Mamba probes
+Port of mamba-tune cc5a988: `lrs_config.wd_exclude` (second param group, weight decay 0 for `_no_weight_decay` /
+A_log / D / dt_bias / ndim < 2), `lrs_config.betas`, `lrs_config.cycle_momentum` (default True). All default off.
+Tests: `tests/models/test_wrapper_param_groups.py` (groups; A2 recipe keeps betas fixed and hits peak / final LR;
+default still cycles momentum). The paper config, cmp-attn and cmp-mamba resolve byte-identically before and after
+(ff744af9 / 27fdba5a / c0cf9e06).
