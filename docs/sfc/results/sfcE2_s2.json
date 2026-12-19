@@ -1,0 +1,57 @@
+{
+ "run": "sfcE2_s2",
+ "id": "E2",
+ "seed": 2,
+ "sort": [
+  "sfc_band0p5",
+  "sfc_band0p5_sh"
+ ],
+ "encoder": "Encoder",
+ "window": 64,
+ "window_wrap": false,
+ "lrs_config": {
+  "initial": 4e-07,
+  "max": 0.0002,
+  "end": 4e-05,
+  "pct_start": 0.02,
+  "skip_scheduler": false,
+  "weight_decay": 1e-05,
+  "stop_after_epochs": 10
+ },
+ "gpu_types": [
+  "NVIDIA L40S"
+ ],
+ "jobs": [
+  "2026-12-12 12:15:57 gate job node sooner1 gpu '' commit 3480bed587562dc4535ea01ee2c5898518a3577d",
+  "2026-12-13 21:18:02 pffit job 36886585 node c1034 gpu 'NVIDIA L40S' commit 3480bed587562dc4535ea01ee2c5898518a3577d",
+  "2026-12-14 03:29:30 resume job 36886586 node c1034 gpu 'NVIDIA L40S' commit 3480bed587562dc4535ea01ee2c5898518a3577d",
+  "2026-12-14 08:16:59 resume job 36886587 node c1034 gpu 'NVIDIA L40S' commit 3480bed587562dc4535ea01ee2c5898518a3577d"
+ ],
+ "walls": {
+  "r1": "16939 s resume r1 job 36886586 node c1034 gpu 'NVIDIA L40S' exit 124"
+ },
+ "val_loss_per_epoch": [
+  7.882240295410156,
+  7.464478969573975,
+  7.157723903656006,
+  7.6300740242004395,
+  8.97636890411377,
+  140.25735473632812
+ ],
+ "val_p0.5_eff_per_epoch": [
+  0.021656136959791183,
+  0.18334197998046875,
+  0.32477450370788574,
+  0.07573381811380386,
+  0.06549244374036789,
+  1.284026666326099e-06
+ ],
+ "drop": false,
+ "drop_epoch": null,
+ "drop_size": null,
+ "s_per_train_epoch_median": 3298.550000000001,
+ "hangs": 1,
+ "resumes": 2,
+ "eval_epoch": null,
+ "matched_evals": {}
+}
