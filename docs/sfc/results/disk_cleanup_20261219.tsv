@@ -1,0 +1,106 @@
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE0_s2/eval_ep10_val.h5	18055304133	eval h5, size ok, md5(100MB) aac12aa8cb1d42503019c6f285ef53cd
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=000.ckpt	69510663	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=001.ckpt	69511045	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=002.ckpt	69511173	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=003.ckpt	69511173	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=004.ckpt	69511173	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=005.ckpt	69511173	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=006.ckpt	69511173	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=007.ckpt	69511173	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=008.ckpt	69511173	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s2/keep/epoch=009.ckpt	69511173	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE0_s42/eval_ep10_val.h5	17916641515	eval h5, size ok, md5(100MB) 1b15b266c952b2ee31880bebee1a2a24
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=000.ckpt	69510663	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=001.ckpt	69510663	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=002.ckpt	69511045	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=003.ckpt	69511173	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=004.ckpt	69511173	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=005.ckpt	69511173	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=006.ckpt	69511173	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=007.ckpt	69511173	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=008.ckpt	69510663	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE0_s42/keep/epoch=009.ckpt	69511045	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE1_s42/eval_ep10_val.h5	19015648690	eval h5, size ok, md5(100MB) 1b76e61f3f395e6bd4482a3f61231038
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=000.ckpt	69510663	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=001.ckpt	69511045	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=002.ckpt	69511173	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=003.ckpt	69511173	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=004.ckpt	69511173	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=005.ckpt	69511173	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=006.ckpt	69511173	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=007.ckpt	69511173	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=008.ckpt	69511173	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE1_s42/keep/epoch=009.ckpt	69511173	epoch 10 (1-based), best val
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=000.ckpt	69510727	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=001.ckpt	69511109	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=002.ckpt	69511237	epoch 3 (1-based), best val
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=003.ckpt	69511237	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=004.ckpt	69510727	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s2/keep/epoch=005.ckpt	69510727	kept epoch 6
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE2_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE2_s42/eval_ep10_val.h5	18244780058	eval h5, size ok, md5(100MB) d22b1b3b571b57ab29b128804355a55d
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE3_s42/eval_ep10_val.h5	17602685511	eval h5, size ok, md5(100MB) 2b5e52dc24dcee87fc969cee693d80b3
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=000.ckpt	69510727	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=001.ckpt	69511109	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=002.ckpt	69511237	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=003.ckpt	69511237	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=004.ckpt	69511237	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=005.ckpt	69511237	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=006.ckpt	69511237	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=007.ckpt	69511237	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=008.ckpt	69511237	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE3_s42/keep/epoch=009.ckpt	69511237	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcE4_s42/eval_ep10_val.h5	18416502396	eval h5, size ok, md5(100MB) 64d762891190d037d7be8e4f85838fa5
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=000.ckpt	69510663	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=001.ckpt	69511045	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=002.ckpt	69511237	epoch 3 (1-based), best val
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=003.ckpt	69511237	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=004.ckpt	69510663	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=005.ckpt	69511045	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=006.ckpt	69511173	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=007.ckpt	69511173	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=008.ckpt	69511173	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcE4_s42/keep/epoch=009.ckpt	69510663	epoch 10 (1-based)
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcM0_s2/eval_ep10_val.h5	17342728299	eval h5, size ok, md5(100MB) a4e75f0cb946acdd307c50410b916129
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=000.ckpt	67741583	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=001.ckpt	67741965	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=002.ckpt	67742093	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=003.ckpt	67742093	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=004.ckpt	67742093	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=005.ckpt	67742093	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=006.ckpt	67742093	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=007.ckpt	67742093	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=008.ckpt	67742093	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s2/keep/epoch=009.ckpt	67742093	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcM0_s42/eval_ep10_val.h5	17510016321	eval h5, size ok, md5(100MB) 1033ea789354aa32f321c3fe096cfb95
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=000.ckpt	67741583	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=001.ckpt	67741965	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=002.ckpt	67742093	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=003.ckpt	67742093	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=004.ckpt	67742093	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=005.ckpt	67742093	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=006.ckpt	67742093	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=007.ckpt	67742093	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=008.ckpt	67742093	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM0_s42/keep/epoch=009.ckpt	67742093	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcM1_s2/eval_ep10_val.h5	17430104123	eval h5, size ok, md5(100MB) a48ba31dca43a4ba381ff5ba7d044afd
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=000.ckpt	67741583	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=001.ckpt	67741965	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=002.ckpt	67742093	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=003.ckpt	67742093	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=004.ckpt	67742093	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=005.ckpt	67742093	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=006.ckpt	67742093	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=007.ckpt	67741583	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=008.ckpt	67741965	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s2/keep/epoch=009.ckpt	67742093	epoch 10 (1-based), best val
+MOVED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/eval_ep10_val.h5 -> /ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/sfcM1_s42/eval_ep10_val.h5	17051766501	eval h5, size ok, md5(100MB) ff5362e9dee39bc44fe0f41962f58b8f
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=000.ckpt	67741583	kept epoch 1
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=001.ckpt	67742029	kept epoch 2
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=002.ckpt	67742157	epoch 3 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=003.ckpt	67742157	kept epoch 4
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=004.ckpt	67742157	epoch 5 (1-based)
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=005.ckpt	67742157	kept epoch 6
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=006.ckpt	67742157	kept epoch 7
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=007.ckpt	67742157	kept epoch 8
+DELETED	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=008.ckpt	67742157	kept epoch 9
+KEEP	/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/sfcM1_s42/keep/epoch=009.ckpt	67742157	epoch 10 (1-based), best val

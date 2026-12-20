@@ -16,6 +16,7 @@ ORDER = ["E0", "E1", "E2", "E3", "E4", "M0", "M1"]
 DESC = {"E0": "attn phi w512", "E1": "attn phi w64", "E2": "attn band pair w64", "E3": "attn band pair w32",
         "E4": "attn hilbert7 w64", "M0": "Mamba phi wrap256", "M1": "Mamba band pair wrap0"}
 CHAIN = {"E0": 0.997, "E1": 0.482, "E2": 0.997, "E3": 0.994, "E4": 0.761, "M0": None, "M1": None}
+NOTE = {("E2", "2"): "diverged (val loss 140 at ep 6), no eval; best pre-divergence epoch 3 was before any loss drop (p0.5_eff 0.32)"}
 R = {}
 for f in glob.glob(f"{D}/results/sfc*_s*.json"):
     j = json.load(open(f)); R[(j["id"], str(j["seed"]))] = j
@@ -43,7 +44,7 @@ for r in ORDER:
         pt = g(e, "pt_table") or {}
         lo = pt.get(next(iter(pt))) if pt else None  # first (lowest) pT bin
         vl = g(j, "val_loss_per_epoch")  # drop_epoch in run json is a 0-based index; shown 1-based
-        dr = f"{j['drop_epoch'] + 1}, {j['drop_size']:.2f}" if j and j.get("drop") else ("no" if j and vl else "-")
+        dr = NOTE[(r, s)] if (r, s) in NOTE else f"{j['drop_epoch'] + 1}, {j['drop_size']:.2f}" if j and j.get("drop") else ("no" if j and vl else "-")
         L.append(f"| {r} | {DESC[r]} | {fmt(CHAIN[r])} | {s} | {fmt(None if g(j,'eval_epoch') is None or e is None else g(j,'eval_epoch') + 1)} | {fmt(g(e,'eff_dm'))} | {fmt(g(e,'fake_dm'))} | {fmt(g(e,'dup'),4)} | "
                  f"{fmt(g(e,'eff_lhc'))} | {fmt(g(e,'val_p0.5_eff'))} | {fmt(g(lo,'eff_dm'))} | {fmt(vl[-1] if vl else None)} | {dr} | "
                  f"{fmt(g(j,'s_per_train_epoch_median'),0)} | {', '.join(g(j,'gpu_types') or []) or '-'} |")

@@ -16,7 +16,12 @@
 set -euo pipefail
 echo "[$(date '+%F %T')] STAGE job start $SLURM_JOB_ID on $(hostname -s)"
 IFS=: read -r -a _skip <<< "${SFC_SKIP_IF:-}"; for f in "${_skip[@]}"; do [ -n "$f" ] && [ -e "$f" ] && { echo "skip: $f exists"; exit 0; }; done
-[ -n "${SFC_SKIP_UNLESS:-}" ] && [ ! -e "$SFC_SKIP_UNLESS" ] && { echo "skip: no $SFC_SKIP_UNLESS"; exit 0; }
+# SFC_SKIP_UNLESS=a:b:...: skip unless at least one exists (eval: FIT_DONE, or diag_r2 = last resume used -> run.sh evals
+# the best val-loss epoch). Fixed 2026-12-19: was a single file (FIT_DONE), so the best-epoch fallback never ran (sfcE2_s2).
+if [ -n "${SFC_SKIP_UNLESS:-}" ]; then
+  IFS=: read -r -a _need <<< "$SFC_SKIP_UNLESS"; _ok=0; for f in "${_need[@]}"; do [ -n "$f" ] && [ -e "$f" ] && _ok=1; done
+  [ $_ok = 1 ] || { echo "skip: none of $SFC_SKIP_UNLESS exists"; exit 0; }
+fi
 # CC/CXX are the C/C++ compiler variables (torch inductor/triton): never set them; labels use CMP_CC.
 unset CC CXX
 export PYTHONUNBUFFERED=1

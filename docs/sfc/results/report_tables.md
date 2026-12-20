@@ -6,7 +6,7 @@
 | E0 | attn phi w512 | 0.997 | 2 | 10 | 0.456 | 0.615 | 0.0271 | 0.234 | 0.759 | 0.442 | 4.928 | no | 890 | NVIDIA L40S |
 | E1 | attn phi w64 | 0.482 | 42 | 10 | 0.673 | 0.343 | 0.0512 | 0.539 | 0.746 | 0.590 | 3.921 | no | 914 | NVIDIA A100-PCIE-40GB, NVIDIA L40S |
 | E2 | attn band pair w64 | 0.997 | 42 | 10 | 0.410 | 0.627 | 0.0179 | 0.220 | 0.676 | 0.372 | 5.327 | no | 1396 | NVIDIA L40S |
-| E2 | attn band pair w64 | 0.997 | 2 | - | - | - | - | - | - | - | 140.257 | no | 3299 | NVIDIA L40S |
+| E2 | attn band pair w64 | 0.997 | 2 | - | - | - | - | - | - | - | 140.257 | diverged (val loss 140 at ep 6), no eval; best pre-divergence epoch 3 was before any loss drop (p0.5_eff 0.32) | 3299 | NVIDIA L40S |
 | E3 | attn band pair w32 | 0.994 | 42 | 10 | 0.907 | 0.157 | 0.0034 | 0.863 | 0.909 | 0.885 | 1.121 | 4, 1.11 | 1324 | NVIDIA L40S |
 | E4 | attn hilbert7 w64 | 0.761 | 42 | 10 | 0.396 | 0.643 | 0.0153 | 0.197 | 0.651 | 0.374 | 5.259 | no | 2853 | NVIDIA L40S, NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition |
 | M0 | Mamba phi wrap256 | - | 42 | 10 | 0.918 | 0.062 | 0.0007 | 0.896 | 0.919 | 0.878 | 0.802 | 3, 2.45 | 759 | NVIDIA L40S |

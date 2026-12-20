@@ -117,3 +117,23 @@
 2026-12-14 17:48 | cc-sfc | 36886589 | sfcM0_s2 | pffit: fit done | node c974 gpu NVIDIA RTX 6000 Ada Generation
 2026-12-14 18:22 | cc-sfc | 36886592 | sfcM0_s2 | eval: eval started (epoch 9, 0-based) | node c1044 gpu NVIDIA L40S
 2026-12-14 18:50 | cc-sfc | 36886592 | sfcM0_s2 | eval: eval done (ep10, epoch 9): eff_dm=0.9197 | node c1044 gpu NVIDIA L40S
+2026-12-19 17:06 | cc-sfc | - | report | REPORT.md written (7 s42 + 4 s2 runs; E2_s2 diverged, not evaluated); committed locally as 03fa2d9 on sfc-gpu (docs/sfc), NOT pushed (24 h window over; awaiting T). Timing job and matched-epoch evals not submitted (held) | next: wait for T
+2026-12-19 17:06 | cc-sfc | 37119264 | timing | submitted (T: proceed without asking) on c1044 (L40S), seed-42 epoch-10 ckpts E0-E4, M0, M1 | next: timing.md
+2026-12-19 17:06 | cc-sfc | - | git | push of sfc-gpu failed: no GitHub credentials/PAT on this machine (no gh); commit 03fa2d9 is local only | next: timing 37119264
+2026-12-19 20:55 | cc-sfc | - | disk | cleanup (T): full disk = ouhep condo CephFS /ourdisk/hpc/ouhep (85T, ceph quota 93 TB, shared group, 99% used); /home 52%, /scratch 84%; `quota` not permitted. sfc share before 191.3 GB, after 186.7 GB (-4.61 GB); fs avail before 1257.2 GB, after 1258.9 GB (shared fs, others write too). Eval h5 moved within the same fs (hardlink + size + md5(100 MB) check, then source removed) = no space freed. Script tools/disk_cleanup.sh, full log results/disk_cleanup_20261219.tsv. Files > 1 GB under sfc run dirs and ~/research-log/sfc: only the 10 eval h5 below (ckpts ~70 MB, logs < 1 GB). cmp/, tune/, cc-mamba untouched; */ckpts/ (top-3, last.ckpt) untouched.
+    | run | eval h5 moved -> sfc/evals/<run>/ | GB | keep/ deleted (epochs, 1-based) | GB | keep/ kept (epochs) |
+    |---|---|---|---|---|---|
+    | sfcE0_s2 | eval_ep10_val.h5 | 18.06 | 1,2,4,6,7,8,9 | 0.49 | 3,5,10* |
+    | sfcE0_s42 | eval_ep10_val.h5 | 17.92 | 1,2,4,6,7,8,9 | 0.49 | 3,5,10* |
+    | sfcE1_s42 | eval_ep10_val.h5 | 19.02 | 1,2,4,6,7,8,9 | 0.49 | 3,5,10* |
+    | sfcE2_s2 | - | 0.00 | 1,2,4,6 | 0.28 | 3*,5 |
+    | sfcE2_s42 | eval_ep10_val.h5 | 18.24 | - | 0.00 | - |
+    | sfcE3_s42 | eval_ep10_val.h5 | 17.60 | 1,2,4,6,7,8,9 | 0.49 | 3,5,10* |
+    | sfcE4_s42 | eval_ep10_val.h5 | 18.42 | 1,2,4,6,7,8,9 | 0.49 | 3*,5,10 |
+    | sfcM0_s2 | eval_ep10_val.h5 | 17.34 | 1,2,4,6,7,8,9 | 0.47 | 3,5,10* |
+    | sfcM0_s42 | eval_ep10_val.h5 | 17.51 | 1,2,4,6,7,8,9 | 0.47 | 3,5,10* |
+    | sfcM1_s2 | eval_ep10_val.h5 | 17.43 | 1,2,4,6,7,8,9 | 0.47 | 3,5,10* |
+    | sfcM1_s42 | eval_ep10_val.h5 | 17.05 | 1,2,4,6,7,8,9 | 0.47 | 3,5,10* |
+    | total | 10 files | 178.6 | 67 ckpts | 4.61 | * = best val epoch |
+2026-12-19 21:08 | cc-sfc | - | sfcE2_s2 | T: no rerun, no eval. Marked in REPORT.md + results/report_tables.md: diverged (val loss 140 at ep 6), no eval; best pre-divergence epoch 3 was before any loss drop (p0.5_eff 0.32)
+2026-12-19 21:08 | cc-sfc | - | wiring | eval gate fix: sfc_job.sbatch SFC_SKIP_UNLESS takes a ':' list (skip unless one exists); submit_run.sh eval passes FIT_DONE:diag_r2, so the eval (best-epoch fallback in run.sh) also runs when the fit never completed. Backups *.bak_evalgate_20261219. tools/test_eval_gate.sh (copies in scratch, no GPU): TEST PASS (5 gate cases + run.sh mode/best epoch on an sfcE2_s2 copy = epoch 3); old gate fails the diag_r2 case

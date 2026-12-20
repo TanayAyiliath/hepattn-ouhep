@@ -37,7 +37,7 @@ F=$("${S[@]}" -J ${RUN}_pffit -t 06:00:00 "${DEP[@]}" "$J" bash "$SFCD/run.sh" p
 SK="SFC_SKIP_IF=$D/FIT_DONE:$D/PF_FAILED"
 R1=$("${S[@]}" -J ${RUN}_r1 -t 05:00:00 --dependency=afterany:$F --export=ALL,$SK "$J" bash "$SFCD/run.sh" resume "$RID" "$SEED")
 R2=$("${S[@]}" -J ${RUN}_r2 -t 05:00:00 --dependency=afterany:$R1 --export=ALL,$SK "$J" bash "$SFCD/run.sh" resume "$RID" "$SEED")
-V=$("${S[@]}" -J ${RUN}_eval -t 02:00:00 --dependency=afterany:$R2 --export=ALL,SFC_SKIP_UNLESS=$D/FIT_DONE "$J" bash "$SFCD/run.sh" eval "$RID" "$SEED")
+V=$("${S[@]}" -J ${RUN}_eval -t 02:00:00 --dependency=afterany:$R2 --export=ALL,SFC_SKIP_UNLESS=$D/FIT_DONE:$D/diag_r2 "$J" bash "$SFCD/run.sh" eval "$RID" "$SEED")
 mkdir -p "$SFCD/chains"; echo "$F $R1 $R2 $V" > "$SFCD/chains/$RUN"
 Q=$(squeue -h -j "$F,$R1,$R2,$V" | wc -l)
 echo "$RUN chain: pffit=$F r1=$R1 r2=$R2 eval=$V after=${AFTER:-none} (squeue sees $Q/4)"

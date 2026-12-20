@@ -15,7 +15,7 @@ logs and deviations: `STATUS.md`, `SPEC.md`.
 | E0 | attn, phi, w512 | 0.997 | 2 | 0.456 | 0.615 | 0.027 | 0.759 | 0.442 | 4.93 | no |
 | E1 | attn, phi, w64 | 0.482 | 42 | 0.673 | 0.343 | 0.051 | 0.746 | 0.590 | 3.92 | no |
 | E2 | attn, band pair, w64 | 0.997 | 42 | 0.410 | 0.627 | 0.018 | 0.676 | 0.372 | 5.33 | no |
-| E2 | attn, band pair, w64 | 0.997 | 2 | – | – | – | – | – | 140 (ep6) | **diverged**, not evaluated |
+| E2 | attn, band pair, w64 | 0.997 | 2 | – | – | – | – | – | 140 (ep 6) | **diverged (val loss 140 at ep 6), no eval; best pre-divergence epoch 3 was before any loss drop (p0.5_eff 0.32)** |
 | E3 | attn, band pair, w32 | 0.994 | 42 | **0.907** | 0.157 | 0.003 | 0.909 | 0.885 | 1.12 | yes (4) |
 | E4 | attn, hilbert7, w64 | 0.761 | 42 | 0.396 | 0.643 | 0.015 | 0.651 | 0.374 | 5.26 | no |
 | M0 | Mamba, phi, wrap 256 | – | 42 | 0.918 | 0.062 | 0.001 | 0.919 | 0.878 | 0.80 | yes (3) |
@@ -48,9 +48,10 @@ val/p0.5_eff (Lightning val metric) per epoch; the epoch-10 eval above is the on
 | M1 s42 band | 0.81 | 0.87 | 0.90 | 0.90 | 0.92 | 0.92 | 0.93 | 0.94 | 0.94 | 0.94 |
 | M1 s2 band | 0.60 | 0.77 | 0.77 | 0.77 | 0.78 | 0.78 | 0.79 | 0.90 | 0.92 | 0.93 |
 
-Val loss per epoch for every run: `results/report_tables.md` / `plots/valloss_all.png`. A checkpoint is kept for
-every epoch (`<run>/keep/epoch=NNN.ckpt`) for runs started after 2026-12-12 21:00, so pinned-metric evals at any
-matched epoch can be added (`SFC_EVAL_EPOCH=N`, not yet run — new jobs held after the 24 h window).
+Val loss per epoch for every run: `results/report_tables.md` / `plots/valloss_all.png`. Per-epoch checkpoints
+(`<run>/keep/epoch=NNN.ckpt`, runs started after 2026-12-12 21:00) were trimmed on 2026-12-19 (T, disk) to epochs
+3, 5, 10 and the best-val epoch; pinned-metric evals at those matched epochs can be added with `SFC_EVAL_EPOCH=N`
+(0-based), not run.
 
 ## Timing
 
@@ -83,11 +84,15 @@ not submitted because the 24 h window had ended. s/epoch in `results/report_tabl
 ## Issues and notes
 
 - E2_s2 hung once in r1 (watchdog kill after 20 min stall, rc 124) and then diverged in r2 (val loss 8.98 -> 140 at
-  epoch 6). Under the failure rule this is a model/training cause, so the chain stopped there. Its eval was skipped by
-  the sbatch-level `SFC_SKIP_UNLESS=FIT_DONE` gate, which runs before run.sh, so the best-epoch fallback added on
-  2026-12-12 never got to run. That is a wiring bug in submit_run.sh; it affects only E2_s2 (best epoch 3,
-  p0.5_eff 0.32).
+  epoch 6). Under the failure rule this is a model/training cause, so the chain stopped there. **Decision (T,
+  2026-12-19): no rerun, no eval.** Its eval was skipped by the sbatch-level `SFC_SKIP_UNLESS=FIT_DONE` gate, which
+  runs before run.sh, so the best-epoch fallback never ran. **Fixed 2026-12-19:** `SFC_SKIP_UNLESS` now takes a list
+  and the eval job gets `FIT_DONE:diag_r2`, so the eval also runs when the last resume ended without completing the
+  fit (run.sh then evals the best val-loss epoch). Covered by `tools/test_eval_gate.sh` (dry run on copies).
 - E0_s42 got its own chain on 2026-12-12 (T). It was very slow before the drop (11.6 s/step in epoch 1) but finished
   all 10 epochs in r2 on an RTX PRO 6000.
 - run.sh was edited in place once while two jobs were executing it. I restored the original bytes on that inode, and
   both jobs completed normally.
+- Disk (2026-12-19, T): the eval h5 files (10 x ~18 GB) moved to `/ourdisk/hpc/ouhep/tanay/dont_archive/sfc/evals/<run>/`
+  (same filesystem, so no space freed); 67 per-epoch ckpts deleted (4.6 GB). Table in STATUS.md, log
+  `results/disk_cleanup_20261219.tsv`. The full disk is the shared ouhep CephFS (99%); sfc uses 187 GB of it.
