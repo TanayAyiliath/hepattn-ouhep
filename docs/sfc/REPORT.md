@@ -55,10 +55,34 @@ Val loss per epoch for every run: `results/report_tables.md` / `plots/valloss_al
 
 ## Timing
 
-**Not run yet.** `timing.sh` (one node, bf16, batch 1, 100 val events after 10 warm-up, encoder / decoder / total ms,
-plus the per-layer sort/unsort cost via `sortcost.py`) is ready and all seed-42 epoch-10 checkpoints exist; it was
-not submitted because the 24 h window had ended. s/epoch in `results/report_tables.md` mixes GPU types
-(L40S, A100, RTX PRO 6000, RTX 6000 Ada) and the slow pre-drop matcher phase, so it is not a speed comparison.
+Job 37119264, NVIDIA L40S (c1044), all models on the same node and GPU, seed-42 epoch-10 checkpoints
+(`results/timing.md`, `timing.sh`, `sortcost.py`).
+
+Batch 1, bf16-mixed, Compile as in the eval, epoch=009 checkpoints (= epoch 10), median over the timed val events (after 10 warm-up), same GPU.
+
+| run | events | hits/event | encoder ms | decoder ms | total (forward) ms |
+|---|---|---|---|---|---|
+| sfcE0_s42 | 100 | 11641 | 2.91 | 14.37 | 19.18 |
+| sfcE1_s42 | 100 | 11641 | 2.67 | 14.36 | 18.42 |
+| sfcE2_s42 | 100 | 11641 | 3.03 | 14.57 | 19.20 |
+| sfcE3_s42 | 100 | 11641 | 2.95 | 14.26 | 19.22 |
+| sfcE4_s42 | 100 | 11641 | 2.81 | 14.61 | 19.26 |
+| sfcM0_s42 | 100 | 11641 | 18.76 | 14.08 | 35.03 |
+| sfcM1_s42 | 100 | 11641 | 19.13 | 14.47 | 35.21 |
+
+Sort / unsort ops alone (sortcost.py: dim 256, bf16, 8 layers, K = 2 orders; median of 200 reps)
+
+| hits | single order (1 sort + 1 unsort) ms | multi-order (1 argsort + 8 x gather/scatter) ms | extra ms |
+|---|---|---|---|
+| 8000 | 0.144 | 0.323 | 0.178 |
+| 12000 | 0.148 | 0.325 | 0.176 |
+| 17000 | 0.156 | 0.329 | 0.173 |
+
+**Window size does not change encoder time at ~11.6k hits/event:** the attention encoder takes 2.7-3.0 ms for every
+order and window (w512 2.91, w64 2.67-3.03, w32 2.95 ms), so a 32-64 window brings no speed-up at this size; the
+decoder (~14.4 ms) dominates the total (~19 ms). The Mamba encoder takes ~19 ms (total ~35 ms). The extra per-layer
+sort/unsort for the 2-order band pair costs ~0.18 ms per event (M1 vs M0 encoder +0.37 ms). s/epoch in
+`results/report_tables.md` mixes GPU types and the slow pre-drop matcher phase, so it is not a speed comparison.
 
 ## Recommendation
 
@@ -77,7 +101,6 @@ not submitted because the 24 h window had ended. s/epoch in `results/report_tabl
 3. **Hilbert (E4, chain@64 0.76)** is worse than the band pair at the same window and unstable (val loss 5.1 -> 6.7
    -> 5.3). Drop it.
 4. **Next steps, if T wants them:**
-   - the timing job (1 job, about 1-2 h);
    - E3 seeds 2 and 3, and E0 seed 3, to see whether w32 band pair drops reliably;
    - pinned-metric evals at matched epochs 3/5/8 from `keep/`.
 
