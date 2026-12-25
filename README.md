@@ -21,6 +21,26 @@ Our method has been successfully applied to various reconstruction tasks and det
 [ml4jets]: https://indico.cern.ch/event/1526677/contributions/6530938/
 [ctd]: https://indico.cern.ch/event/1499357/contributions/6621917/
 
+## 🌿 Branch guide (this fork)
+
+This fork of [samvanstroud/hepattn](https://github.com/samvanstroud/hepattn) studies Mamba encoders and hit ordering for TrackML tracking.
+`main` is upstream plus our data paths and job scripts. The work is on these branches:
+
+| Branch | What it is | Start with |
+|---|---|---|
+| `pix06-cmp` | **Current main work.** Attention vs Mamba encoder in the Pix0.6 setup of [arXiv 2606.17631](https://arxiv.org/abs/2606.17631). Built from the paper's code, not from `main`: keep it separate. | `docs/pix06/PIX06_DIFF.md` |
+| `mamba-tune` | Mamba encoder, its tuning, and the 3-model x 3-seed comparison | `docs/tune/STATUS.md`, `docs/cmp-report/README.md` |
+| `sfc-gpu` | Hit ordering with space-filling curves: GPU study and the earlier CPU study | `docs/sfc/REPORT.md`, `studies/sfc/REPORT.md` |
+
+Older branches, kept for reference only. Please do not start new work from them:
+
+| Branch | Now contained in |
+|---|---|
+| `run0-minimal-fixes`, `mamba-ssm`, `mamba-seed`, `mamba-eta` | `mamba-tune` |
+| `sfc-ordering` | `sfc-gpu` |
+
+Tag `cmp-v1` marks the code used for the 3 x 3 comparison runs.
+
 ## ✨ Key Features
 
 - **🏗️ Modular architecture**: Encoder, decoder, and task modules for flexible experimentation
