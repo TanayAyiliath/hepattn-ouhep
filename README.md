@@ -32,7 +32,7 @@ This fork of [samvanstroud/hepattn](https://github.com/samvanstroud/hepattn) stu
 | `mamba-tune` | Mamba encoder, its tuning, and the 3-model x 3-seed comparison | `docs/tune/PHASE1_REPORT.md`, `docs/cmp-report/README.md` |
 | `sfc-gpu` | Hit ordering with space-filling curves: GPU study and the earlier CPU study | `docs/sfc/REPORT.md`, `studies/sfc/REPORT.md` |
 
-Older branches, kept for reference only. Please do not start new work from them:
+Older branches, retired on 2026-12-25 and removed or due to be removed. Use the branch on the right instead:
 
 | Branch | Now contained in |
 |---|---|
