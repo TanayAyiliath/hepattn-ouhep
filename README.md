@@ -28,16 +28,19 @@ This fork of [samvanstroud/hepattn](https://github.com/samvanstroud/hepattn) stu
 
 | Branch | What it is | Start with |
 |---|---|---|
-| `pix06-cmp` | **Current main work.** Attention vs Mamba encoder in the Pix0.6 setup of [arXiv 2606.17631](https://arxiv.org/abs/2606.17631). Built from the paper's code, not from `main`: keep it separate. | `docs/pix06/PIX06_DIFF.md` |
-| `mamba-tune` | Mamba encoder, its tuning, and the 3-model x 3-seed comparison | `docs/tune/PHASE1_REPORT.md`, `docs/cmp-report/README.md` |
-| `sfc-gpu` | Hit ordering with space-filling curves: GPU study and the earlier CPU study | `docs/sfc/REPORT.md`, `studies/sfc/REPORT.md` |
+| `paper-comparison-mamba-vs-attention` | **Current main work.** Attention vs Mamba encoder in the Pix0.6 setup of [arXiv 2606.17631](https://arxiv.org/abs/2606.17631). Built from the paper's code, not from `main`: keep it separate. | `docs/pix06/PIX06_DIFF.md` |
+| `mamba-encoder-tuning` | Mamba encoder, its tuning, and the 3-model x 3-seed comparison | `docs/tune/PHASE1_REPORT.md`, `docs/cmp-report/README.md` |
+| `hit-ordering-study` | Hit ordering with space-filling curves: GPU study and the earlier CPU study | `docs/sfc/REPORT.md`, `studies/sfc/REPORT.md` |
 
-Older branches, retired on 2026-12-25 and removed or due to be removed. Use the branch on the right instead:
+Old names, retired on 2026-12-25 and removed or due to be removed. Notes inside the branches may still use them:
 
-| Branch | Now contained in |
-|---|---|
-| `run0-minimal-fixes`, `mamba-ssm`, `mamba-seed`, `mamba-eta` | `mamba-tune` |
-| `sfc-ordering` | `sfc-gpu` |
+| Old branch | Use instead | |
+|---|---|---|
+| `pix06-cmp` | `paper-comparison-mamba-vs-attention` | renamed |
+| `mamba-tune` | `mamba-encoder-tuning` | renamed |
+| `sfc-gpu` | `hit-ordering-study` | renamed |
+| `run0-minimal-fixes`, `mamba-ssm`, `mamba-seed`, `mamba-eta` | `mamba-encoder-tuning` | merged |
+| `sfc-ordering` | `hit-ordering-study` | study files copied |
 
 Tag `cmp-v1` marks the code used for the 3 x 3 comparison runs.
 
