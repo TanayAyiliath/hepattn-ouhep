@@ -65,6 +65,10 @@ class MaskFormer(nn.Module):
         if self.sorter is not None:
             self.sorter.input_names = self.input_names
 
+        # Optional inference-time hook (next-tests): callable(x_sort_value, inputs) -> new sort key.
+        # Set by callbacks.SortKeyShuffle for the crowd-shuffle test. None = upstream behaviour.
+        self.sort_key_transform = None
+
         assert "key" not in self.input_names, "'key' input name is reserved."
         assert "query" not in self.input_names, "'query' input name is reserved."
         assert not any("_" in name for name in self.input_names), "Input names cannot contain underscores."
@@ -129,6 +133,8 @@ class MaskFormer(nn.Module):
 
         # Pass merged input constituents through the encoder
         x_sort_value = x.get(f"key_{self.input_sort_field}") if self.sorter is None else None
+        if self.sort_key_transform is not None and x_sort_value is not None:
+            x_sort_value = self.sort_key_transform(x_sort_value, inputs)
         x["key_embed"] = self.encoder(x["key_embed"], x_sort_value=x_sort_value, kv_mask=x.get("key_valid"))
 
         # Keep dynamic query initialization compatible with unified decoding by ensuring
