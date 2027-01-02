@@ -1,4 +1,5 @@
 import torch
+from torch import Tensor
 from torch.nn.attention.flex_attention import BlockMask, _mask_mod_signature, create_block_mask
 
 # Intentionally shadow the imported function with a compiled version
@@ -73,6 +74,49 @@ def sliding_window_mask_strided_wrapped(
             return (q_idx < valid_q_len_t) & (diagonal | wrap_left | wrap_right)
 
     return create_block_mask(mask_mod, B=None, H=None, Q_LEN=q_len, KV_LEN=kv_len, device=device)
+
+
+def in_centred_window(kv_idx: Tensor, center: Tensor, window_size: int, kv_len: int | Tensor, wrap: bool) -> Tensor:
+    """True where `kv_idx` is at most window_size // 2 places from `center`, on a line or (wrap=True) on a circle of length kv_len."""
+    dist = (kv_idx - center).abs()
+    if wrap:
+        dist = torch.minimum(dist, (kv_len - dist).abs())
+    return dist <= window_size // 2
+
+
+def sliding_window_mask_centred(
+    window_size: int,
+    centers: Tensor,
+    valid: Tensor,
+    kv_len: int,
+    device: str,
+    wrap: bool = True,
+) -> BlockMask:
+    """Local cross-attention mask with an explicit window centre per query.
+
+    The strided masks above put query i at round(i * kv_len / q_len), which assumes that the queries are spread evenly over
+    the keys. Here `centers[i]` is the key position that query i is really about, e.g. the hit that seeded it.
+
+    Args:
+        window_size: Window width (even). A query sees the window_size + 1 keys within window_size // 2 of its centre.
+        centers: (q_len,) integer key position of each query.
+        valid: (q_len,) bool. Queries that are not valid (padding) see nothing.
+        kv_len: Number of keys.
+        device: Device to build the mask on.
+        wrap: Join the two ends of the key sequence (periodic sort field such as phi).
+
+    Raises:
+        ValueError: If window_size is odd.
+    """
+    if window_size % 2 != 0:
+        raise ValueError("Window size must be even for centred sliding window")
+
+    kv_len_t = torch.as_tensor(kv_len, device=device).reshape(())
+
+    def mask_mod(b, h, q_idx, kv_idx):  # noqa: ARG001
+        return valid[q_idx] & in_centred_window(kv_idx, centers[q_idx], window_size, kv_len_t, wrap)
+
+    return create_block_mask(mask_mod, B=None, H=None, Q_LEN=centers.shape[0], KV_LEN=kv_len, device=device)
 
 
 def transpose_blockmask(bm: BlockMask, *, q_tokens: int, kv_tokens: int, dev: str) -> BlockMask:

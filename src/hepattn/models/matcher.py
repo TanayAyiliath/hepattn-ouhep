@@ -182,6 +182,7 @@ class Matcher(nn.Module):
         parallel_backend: Literal["thread", "process"] = "thread",
         n_jobs: int = 8,
         verbose: bool = False,
+        relative_padding_cost: bool = False,
     ):
         super().__init__()
         """ Used to match predictions to targets based on a given cost matrix.
@@ -204,6 +205,10 @@ class Matcher(nn.Module):
             Number of jobs to use for parallel matching. Only used if parallel_solver is True.
         verbose : bool
             If true, extra information on solver timing is printed.
+        relative_padding_cost : bool
+            Cost of padded queries. False: float32 max / 10. That is fine while there are at least as many valid queries as
+            targets. With fewer, some targets must take a padded query, the real costs are lost in the rounding error of
+            the sum, and the valid queries get wrong targets. True: just above the largest real cost, which is exact.
         """
         if default_solver not in SOLVERS:
             raise ValueError(f"Unknown solver: {default_solver}. Available solvers: {list(SOLVERS.keys())}")
@@ -217,6 +222,7 @@ class Matcher(nn.Module):
         self.n_jobs = n_jobs
         self.step = 0
         self.verbose = verbose
+        self.relative_padding_cost = relative_padding_cost
 
     def compute_matching(self, costs, object_valid_mask=None, query_valid_mask=None):
         if object_valid_mask is None:
@@ -235,7 +241,10 @@ class Matcher(nn.Module):
             # Set costs for invalid queries to max float32 value
             # costs shape: [batch, num_pred, num_target]
             invalid_query_mask = ~query_valid_mask.unsqueeze(-1)  # [batch, num_pred, 1]
-            costs = np.where(invalid_query_mask.cpu().numpy(), np.finfo(np.float32).max / 10, costs)
+            padding_cost = np.finfo(np.float32).max / 10
+            if self.relative_padding_cost:
+                padding_cost = np.float32(costs.max() + max(1.0, 0.01 * np.abs(costs).max()))
+            costs = np.where(invalid_query_mask.cpu().numpy(), padding_cost, costs)
 
         if self.parallel_solver:
             # Transpose costs: [batch, pred, true] -> [batch, true, pred]

@@ -4,11 +4,18 @@
 """
 
 from functools import partial
+from typing import Literal
 
 import torch
 from torch import Tensor, nn
 
-from hepattn.flex.local_ca import sliding_window_mask_strided, sliding_window_mask_strided_wrapped, transpose_blockmask
+from hepattn.flex.local_ca import (
+    in_centred_window,
+    sliding_window_mask_centred,
+    sliding_window_mask_strided,
+    sliding_window_mask_strided_wrapped,
+    transpose_blockmask,
+)
 from hepattn.models.attention import Attention
 from hepattn.models.dense import Dense
 from hepattn.models.encoder import Residual
@@ -38,6 +45,7 @@ class MaskFormerDecoder(nn.Module):
         dynamic_query_source: str | None = None,
         debug: bool = False,
         intermediate_tasks: bool = True,
+        window_centring: Literal["stride", "seed"] = "stride",
     ):
         """MaskFormer decoder that handles multiple decoder layers and task integration.
 
@@ -59,6 +67,12 @@ class MaskFormerDecoder(nn.Module):
             dynamic_query_source: Name of the input type to use as the source for dynamic query initialization.
             debug: If True, stores non-flex attention masks in decoder outputs for debugging.
             intermediate_tasks: If True, run task heads at every decoder layer instead of only the last.
+            window_centring: Where query i's local window sits. "stride": at i * n_keys / n_queries, which assumes evenly spread
+                queries. "seed": on the constituent that seeded the query (needs dynamic_queries). Positions are places in the
+                key sequence, so the keys must already be sorted, i.e. use a Sorter and not input_sort_field.
+
+        Raises:
+            ValueError: If window_centring is unknown, or is "seed" without both dynamic_queries and local_strided_attn.
         """
         super().__init__()
 
@@ -91,6 +105,13 @@ class MaskFormerDecoder(nn.Module):
         self.dynamic_query_source = dynamic_query_source
         self.debug = debug
         self.intermediate_tasks = intermediate_tasks
+        self.output_seeds = False  # Set by MaskFormer if it needs the query seeds to build or check the assignment
+
+        if window_centring not in {"stride", "seed"}:
+            raise ValueError(f"window_centring must be 'stride' or 'seed', got {window_centring!r}")
+        if window_centring == "seed" and not (dynamic_queries and local_strided_attn):
+            raise ValueError("window_centring='seed' requires dynamic_queries=True and local_strided_attn=True")
+        self.window_centring = window_centring
 
         # Only initialize learned queries if not using dynamic queries
         if not dynamic_queries:
@@ -112,6 +133,15 @@ class MaskFormerDecoder(nn.Module):
         return self._num_queries
 
     def initialize_dynamic_queries(self, x: dict[str, Tensor]) -> tuple[Tensor, Tensor]:
+        """Initialize queries dynamically, see `select_dynamic_queries`.
+
+        Returns:
+            Tuple of query_embed (1, N_queries, dim) and query_valid (1, N_queries).
+        """
+        query_embed, query_valid, _, _ = self.select_dynamic_queries(x)
+        return query_embed, query_valid
+
+    def select_dynamic_queries(self, x: dict[str, Tensor]) -> tuple[Tensor, Tensor, Tensor, Tensor]:
         """Initialize queries dynamically using the `query_init` task.
 
         This selects hit embeddings whose predicted first-hit probability passes the task threshold,
@@ -125,6 +155,8 @@ class MaskFormerDecoder(nn.Module):
             Tuple of:
                 - query_embed: (1, N_queries, dim) query embeddings
                 - query_valid: (1, N_queries) validity mask (always created for torch.compile compatibility)
+                - seed_idx: (1, N_queries) position of each query's seed among the source constituents, -1 for padding
+                - seed_prob: (1, N_queries) predicted probability of the seed, 0 for padding
 
         Raises:
             ValueError: If `decoder.dynamic_queries` is False, decoder tasks are unset, the `query_init` task
@@ -198,7 +230,22 @@ class MaskFormerDecoder(nn.Module):
             # All queries are valid - still create mask for consistent control flow with torch.compile
             query_valid = torch.ones(1, num_selected, dtype=torch.bool, device=device)
 
-        return query_embed, query_valid
+        num_padding = query_embed.shape[1] - num_selected
+        seed_idx = nn.functional.pad(selected_indices, (0, num_padding), value=-1).unsqueeze(0)
+        seed_prob = nn.functional.pad(source_prob[0, selected_indices].detach().float(), (0, num_padding)).unsqueeze(0)
+
+        return query_embed, query_valid, seed_idx, seed_prob
+
+    def seed_key_positions(self, x: dict[str, Tensor], input_names: list[str], seed_idx: Tensor) -> Tensor:
+        """Convert seed positions among the source constituents into positions in the merged key sequence."""
+        source = self.dynamic_query_source
+        if f"key_is_{source}" in x:
+            # Merged and then sorted: the n-th source constituent sits at the n-th True of key_is_source
+            source_positions = torch.where(x[f"key_is_{source}"][0])[0]
+            return source_positions[seed_idx.clamp_min(0)]
+        # Unified decoding: inputs are concatenated in the order of input_names and never sorted
+        offset = sum(x[f"{name}_valid"].shape[-1] for name in input_names[: input_names.index(source)])
+        return seed_idx.clamp_min(0) + offset
 
     def forward(self, x: dict[str, Tensor], input_names: list[str]) -> tuple[dict[str, Tensor], dict[str, dict]]:
         """Forward pass through decoder layers.
@@ -225,10 +272,13 @@ class MaskFormerDecoder(nn.Module):
             x["query_embed"] = self.initial_queries.expand(batch_size, -1, -1)
         else:
             # Initialize dynamic queries
-            x["query_embed"], query_valid = self.initialize_dynamic_queries(x)
+            x["query_embed"], query_valid, seed_idx, seed_prob = self.select_dynamic_queries(x)
             # Always set query_mask for consistent control flow with torch.compile
             x["query_mask"] = query_valid
             outputs["encoder"]["query_mask"] = query_valid
+            if self.output_seeds:
+                outputs["encoder"]["query_seed_idx"] = seed_idx
+                outputs["encoder"]["query_seed_prob"] = seed_prob
 
         if self.posenc:
             x["query_posenc"], x["key_posenc"] = self.generate_positional_encodings(x)
@@ -241,7 +291,17 @@ class MaskFormerDecoder(nn.Module):
             query_mask = x.get("query_mask")
             query_valid_mask = query_mask[0] if query_mask is not None else None
             kv_len = x["key_embed"].shape[1]
-            if self.attn_type == "torch":
+            if self.window_centring == "seed":
+                centers = self.seed_key_positions(x, input_names, seed_idx[0])
+                if self.attn_type == "torch":
+                    kv_idx = torch.arange(kv_len, device=centers.device)
+                    in_window = in_centred_window(kv_idx.unsqueeze(0), centers.unsqueeze(1), self.window_size, kv_len, self.window_wrap)
+                    attn_mask_lca = (query_valid_mask.unsqueeze(-1) & in_window).unsqueeze(0)
+                else:
+                    attn_mask_lca = sliding_window_mask_centred(
+                        self.window_size, centers, query_valid_mask, kv_len, device=str(centers.device), wrap=self.window_wrap
+                    )
+            elif self.attn_type == "torch":
                 if query_valid_mask is None:
                     attn_mask_lca = auto_local_ca_mask(
                         x["query_embed"],

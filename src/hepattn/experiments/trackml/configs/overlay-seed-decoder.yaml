@@ -1,0 +1,40 @@
+# Overlay for a Pix0.6 config (cmp-attn.yaml, cmp-mamba.yaml or a resolved one): pass it as a second --config.
+# Local cross-attention (LSCA) with each window on the query's seed hit, and targets from the seeds.
+# For one change at a time, keep only the block you test:
+#   windows:    sorter + decoder block. window_centring: stride gives the paper's LSCA (the control).
+#   assignment: query_assignment. hungarian is the control.
+#   exact padding: relative_padding_cost + permute_query_mask. Use it in every run of one comparison or in none.
+model:
+  model:
+    class_path: hepattn.models.MaskFormer
+    init_args:
+      # The decoder needs phi-sorted hits, so sort before the encoder and not inside it
+      input_sort_field: null
+      sorter:
+        class_path: hepattn.utils.sorter.Sorter
+        init_args:
+          input_sort_field: phi
+
+      query_assignment: seed  # hungarian | seed | seed_hungarian
+      log_seed_assignment: true
+      permute_query_mask: true
+
+      decoder:
+        mask_attention: false
+        unmask_all_false: false
+        local_strided_attn: true
+        window_centring: seed  # stride | seed
+        window_size: 128
+        window_wrap: true
+        decoder_layer_config:  # replaced as a whole, so repeat every key of the base config
+          dim: 256
+          norm: CustomLayerNorm
+          hybrid_norm: true
+          dense_kwargs: {activation: SwiGLU}
+          attn_kwargs: {bias: false, attn_type: flex}
+          bidirectional_ca: false
+
+      matcher:
+        class_path: hepattn.models.matcher.Matcher
+        init_args:
+          relative_padding_cost: true

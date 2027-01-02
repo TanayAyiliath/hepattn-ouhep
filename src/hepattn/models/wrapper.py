@@ -85,6 +85,9 @@ class ModelWrapper(LightningModule):
     def log_metrics(self, preds: dict[str, Tensor], targets: dict[str, Tensor], stage: str) -> None:
         self.log_task_metrics(preds, targets, stage)
 
+        if seed_stats := getattr(self.model, "seed_stats", None):
+            self.log_dict({f"{stage}/seed_{k}": v.float() for k, v in seed_stats.items()}, sync_dist=True)
+
         if hasattr(self, "log_custom_metrics"):
             self.log_custom_metrics(preds, targets, stage)
 
